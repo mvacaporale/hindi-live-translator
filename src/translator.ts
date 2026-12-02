@@ -21,12 +21,13 @@ const SAMPLE_RATE = 16000;
 const LANES: Lane[] = ['hi', 'en'];
 // Live Translate streams without clear turn ends, so a pause this long ends the caption line.
 export const SILENCE_MS = 1100;
+export const QUICK_SILENCE_MS = 600;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
-// Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
+// Collects 50 ms of mic audio, converts it to 16-bit PCM and reports the level.
 const WORKLET = `
 class Pcm extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; }
+  constructor() { super(); this.buf = new Int16Array(800); this.n = 0; this.sq = 0; }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
@@ -36,7 +37,7 @@ class Pcm extends AudioWorkletProcessor {
       this.buf[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff;
       if (this.n === this.buf.length) {
         this.port.postMessage({ pcm: this.buf.buffer, rms: Math.sqrt(this.sq / this.n) }, [this.buf.buffer]);
-        this.buf = new Int16Array(1600); this.n = 0; this.sq = 0;
+        this.buf = new Int16Array(800); this.n = 0; this.sq = 0;
       }
     }
     return true;
@@ -59,6 +60,7 @@ export class Translator {
   private paused = false;
   private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
+  silenceMs = SILENCE_MS; // how long a pause ends a caption line
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
 
   constructor(private hooks: TranslatorHooks) {}
@@ -155,7 +157,7 @@ export class Translator {
     if (c?.turnComplete) this.endLine(lane);
     else if (heard || said) {
       clearTimeout(this.silence[lane]);
-      this.silence[lane] = setTimeout(() => this.endLine(lane), SILENCE_MS);
+      this.silence[lane] = setTimeout(() => this.endLine(lane), this.silenceMs);
     }
     if (m.goAway) this.sessions[lane]?.close(); // server is about to end it; reconnect now
   }
