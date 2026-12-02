@@ -38,6 +38,11 @@ underneath.
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
   `language_code: "hi"`). The mic stops sending audio while it speaks so the panel doesn't
   translate its own voice. Off by default; it never reads out lines from before you turned it on.
+  Settings has a **Voice** choice (`VOICE_STYLES` in `server/speak.ts`): **Soft** (default; calm
+  female voice, high stability, slightly slower, no speaker boost), **Warm** (calm voice, a bit
+  faster) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
+  volume slider and a **Test voice** button. A preset voice your account can't use falls back to the
+  default voice with the same gentle settings.
 
 ## Using it in class
 
@@ -70,8 +75,7 @@ npm run build          # typecheck + production build
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
 `GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for spoken Hindi also `ELEVENLABS_API_KEY`
-and optionally `ELEVENLABS_VOICE_ID` (defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`; pick a
-Hindi-native voice from the ElevenLabs voice library for better pronunciation). CI (`.github/workflows/ci.yml`) runs the
+and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
 
 ## Cost

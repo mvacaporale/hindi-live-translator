@@ -14,6 +14,8 @@ export class Speaker {
 
   constructor(private hooks: SpeakerHooks) {}
 
+  set volume(v: number) { this.audio.volume = Math.max(0, Math.min(1, v)); }
+
   say(text: string) {
     this.queue.push(text);
     if (!this.busy) void this.next();

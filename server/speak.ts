@@ -14,6 +14,17 @@ export const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM';
 export const DEFAULT_MODEL = 'eleven_flash_v2_5';
 export const MAX_CHARS = 600;
 
+// Voice styles the panel offers. Kids asked for a softer voice, so "soft" is the default: a gentle
+// voice, steadier delivery (higher stability, no added style) and slightly slower speech.
+// voice_settings fields: https://elevenlabs.io/docs/api-reference/text-to-speech
+export const VOICE_STYLES = {
+  soft: { voice: 'EXAVITQu4vr4xnSDxMaL', settings: { stability: 0.8, similarity_boost: 0.7, style: 0, use_speaker_boost: false, speed: 0.9 } },
+  warm: { voice: 'pFZP5JQG7iQjIQuC4Bku', settings: { stability: 0.7, similarity_boost: 0.75, style: 0, use_speaker_boost: false, speed: 0.95 } },
+  clear: { voice: '', settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 } },
+} as const;
+export type VoiceStyle = keyof typeof VOICE_STYLES;
+export const isVoiceStyle = (v: unknown): v is VoiceStyle => typeof v === 'string' && v in VOICE_STYLES;
+
 export type SpeakResult =
   | { status: 200; audio: ArrayBuffer }
   | { status: number; error: string };
@@ -23,6 +34,7 @@ export async function handleSpeakRequest(
   text: unknown,
   env: SpeakEnv,
   fetchImpl: typeof fetch = fetch,
+  style: unknown = 'soft',
 ): Promise<SpeakResult> {
   if (!env.ELEVENLABS_API_KEY || !env.APP_PASSCODE) {
     return { status: 500, error: 'Server is missing ELEVENLABS_API_KEY or APP_PASSCODE.' };
@@ -30,16 +42,26 @@ export async function handleSpeakRequest(
   if (passcode !== env.APP_PASSCODE) return { status: 401, error: 'Wrong passcode.' };
   if (typeof text !== 'string' || !text.trim()) return { status: 400, error: 'Nothing to say.' };
 
-  const voice = env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE;
-  const r = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+  const preset = VOICE_STYLES[isVoiceStyle(style) ? style : 'soft'];
+  // "clear" is the configured voice (ELEVENLABS_VOICE_ID) or the original default.
+  const fallback = env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE;
+  const call = (voice: string) => fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
     method: 'POST',
-    headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json', accept: 'audio/mpeg' },
+    headers: { 'xi-api-key': env.ELEVENLABS_API_KEY!, 'content-type': 'application/json', accept: 'audio/mpeg' },
     body: JSON.stringify({
-      text: text.trim().slice(0, MAX_CHARS),
+      text: (text as string).trim().slice(0, MAX_CHARS),
       model_id: env.ELEVENLABS_MODEL || DEFAULT_MODEL,
       language_code: 'hi',
+      voice_settings: preset.settings,
     }),
   });
+  const voice = preset.voice || fallback;
+  let r = await call(voice);
+  // A preset voice missing from this account falls back to the configured one, same settings.
+  if (!r.ok && (r.status === 404 || r.status === 400) && voice !== fallback) {
+    const body = await r.clone().text().catch(() => '');
+    if (r.status === 404 || /voice/i.test(body)) r = await call(fallback);
+  }
   if (!r.ok) {
     const detail = (await r.text().catch(() => '')).slice(0, 300);
     return { status: 502, error: `ElevenLabs ${r.status}: ${detail}` };

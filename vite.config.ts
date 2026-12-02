@@ -22,9 +22,9 @@ export default defineConfig(({ mode }) => {
             let raw = '';
             for await (const chunk of req) raw += chunk;
             const pass = req.headers['x-passcode'];
-            let text: unknown;
-            try { text = JSON.parse(raw).text; } catch { text = undefined; }
-            const r = await handleSpeakRequest(typeof pass === 'string' ? pass : null, text, env);
+            let body: { text?: unknown; style?: unknown } = {};
+            try { body = JSON.parse(raw); } catch { /* empty */ }
+            const r = await handleSpeakRequest(typeof pass === 'string' ? pass : null, body.text, env, fetch, body.style);
             res.statusCode = r.status;
             if ('audio' in r) {
               res.setHeader('content-type', 'audio/mpeg');
