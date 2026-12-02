@@ -28,7 +28,8 @@ export default defineConfig(({ mode }) => {
             res.statusCode = r.status;
             if ('audio' in r) {
               res.setHeader('content-type', 'audio/mpeg');
-              res.end(Buffer.from(r.audio));
+              for await (const chunk of r.audio as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+              res.end();
             } else {
               res.setHeader('content-type', 'application/json');
               res.end(JSON.stringify({ error: r.error }));

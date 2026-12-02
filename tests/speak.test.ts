@@ -16,9 +16,10 @@ describe('speak endpoint', () => {
   it('defaults to the soft voice: gentle voice, steady and slightly slow', async () => {
     const f = vi.fn().mockResolvedValue(new Response(audio, { status: 200 }));
     const r = await handleSpeakRequest('chai', ' नमस्ते ', env, f);
-    expect(r).toEqual({ status: 200, audio });
+    expect(r.status).toBe(200);
+    expect(await new Response((r as { audio: ReadableStream }).audio).arrayBuffer()).toEqual(audio);
     const [url, init] = f.mock.calls[0];
-    expect(url).toContain(`/v1/text-to-speech/${VOICE_STYLES.soft.voice}`);
+    expect(url).toContain(`/v1/text-to-speech/${VOICE_STYLES.soft.voice}/stream`);
     expect(init.headers['xi-api-key']).toBe('el');
     const body = JSON.parse(init.body);
     expect(body).toMatchObject({ text: 'नमस्ते', model_id: 'eleven_flash_v2_5', language_code: 'hi' });
