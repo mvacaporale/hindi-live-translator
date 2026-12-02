@@ -15,7 +15,7 @@ underneath.
   answers. That is how the panel knows who spoke (`src/transcript.ts`). The spoken audio the model
   returns is ignored; only the transcripts are used.
 - Live Translate streams without reliable turn ends, so a caption line ends after a 0.6 s pause by default (1.1 s in Settings → "New line after a pause of")
-  (`QUICK_SILENCE_MS`/`SILENCE_MS` in `src/translator.ts`; mic audio goes out in 50 ms chunks) or at a sentence end once a translation passes 160
+  (`QUICK_SILENCE_MS`/`SILENCE_MS` in `src/translator.ts`) or at a sentence end once a translation passes 160
   characters (`SPLIT_CHARS` in `src/transcript.ts`).
 - Input transcription is hinted to English and Hindi (`languageCodes`), which stops stray
   detections such as Vietnamese.

@@ -65,6 +65,15 @@ describe('transcript', () => {
     expect(s.entries).toEqual([{ id: 1, who: 's', src: 'हाँ अच्छा है?', tr: 'Yes, is it good?', live: false }]);
   });
 
+  it('does not make a class line from English heard as Japanese', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: '本当そう。' },
+      { type: 'output', lane: 'en', text: "That's true." },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toEqual([]);
+  });
+
   it('ignores the into-English lane echoing English', () => {
     const s = run([
       { type: 'input', lane: 'en', text: 'Hello class' },
