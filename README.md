@@ -55,6 +55,29 @@ The kids are in the room, so everything comes through one mic. A mic that picks 
 Try it without a mic or key at `/?demo`, which plays a scripted lesson through the same caption code.
 Add `?debug` to log every Gemini message to the browser console when something looks wrong.
 
+## Mac app (floats over everything)
+
+Chrome's pop-out window only reliably stays on top of Chrome. `desktop/` is a small Electron app
+that opens the live site in a window kept above every app and every desktop (Space), including
+full-screen slides, so it follows you around the laptop and shows on the cast. It loads the
+deployed site, so merges to `main` reach it without reinstalling. The window remembers its size and
+position. View → Keep on Top (Cmd+Shift+T) turns floating off, and the browser pop-out button is
+hidden inside the app.
+
+Install on the Mac (Apple Silicon):
+
+```bash
+cd desktop
+npm install
+npm run install-app      # builds "Live Translate.app" and copies it to /Applications
+```
+
+The first launch asks for the mic. The app is unsigned, so if you take the zip from the "Desktop
+app" Actions run instead of building it yourself, run `xattr -cr "/Applications/Live Translate.app"`
+before opening it. CI (`.github/workflows/desktop.yml`) packages the app on a macOS runner whenever
+`desktop/` changes, smoke-tests it (`--smoke` opens the site in the floating window and quits), and
+uploads the zip.
+
 ## Run locally
 
 ```bash

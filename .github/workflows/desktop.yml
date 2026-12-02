@@ -1,0 +1,29 @@
+name: Desktop app
+on:
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+jobs:
+  mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run package
+      - name: Smoke test (opens the live site in a floating window, then quits)
+        run: '"out/Live Translate-darwin-arm64/Live Translate.app/Contents/MacOS/Live Translate" --smoke'
+      - run: ditto -c -k --keepParent "out/Live Translate-darwin-arm64/Live Translate.app" "Live-Translate-mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live-Translate-mac
+          path: desktop/Live-Translate-mac.zip

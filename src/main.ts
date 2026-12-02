@@ -262,6 +262,8 @@ bindKeys(document);
 
 let demoPaused = false;
 applySettings();
+// The Mac app's window already floats above everything, so the browser pop-out isn't needed there.
+if (/Electron/.test(navigator.userAgent)) $('popout').hidden = true;
 if (demo) {
   $('start').hidden = true;
   setStatus('listening');

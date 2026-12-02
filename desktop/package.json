@@ -1,0 +1,16 @@
+{
+  "name": "live-translate-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Always-on-top Mac window for the Live Translate caption panel",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-packager . \"Live Translate\" --platform=darwin --arch=arm64 --out=out --overwrite --app-bundle-id=com.mvacaporale.livetranslate --extend-info=Info.extra.plist",
+    "install-app": "npm run package && rm -rf \"/Applications/Live Translate.app\" && cp -R \"out/Live Translate-darwin-arm64/Live Translate.app\" /Applications/"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.0"
+  }
+}
