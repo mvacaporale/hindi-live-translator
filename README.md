@@ -1,0 +1,59 @@
+# Live Translate (English ↔ हिंदी)
+
+A caption panel for teaching Hindi-speaking kids while casting your screen. It listens to the room,
+and every time someone speaks it shows the translation in large type: your English in Hindi
+(indigo), the kids' Hindi in English (marigold), with romanized Hindi and the original words
+underneath.
+
+## How it works
+
+- **Gemini 3.5 Live Translate** (`gemini-3.5-live-translate-preview`) does speech recognition and
+  translation in one streaming session.
+- Each Live Translate session has one target language, so the panel runs **two sessions on the same
+  mic audio**: one into Hindi, one into English, with `echoTargetLanguage` off. When you speak
+  English, only the Hindi session answers; when a kid speaks Hindi, only the English session
+  answers. That is how the panel knows who spoke (`src/transcript.ts`). The spoken audio the model
+  returns is ignored; only the transcripts are used.
+- The browser never sees the API key. `POST /api/token` (with the passcode in `x-passcode`) mints a
+  single-use ephemeral token per session (`server/token.ts`). It runs as a Vercel function
+  (`api/token.ts`) when deployed and inside the Vite dev server locally.
+- Romanized Hindi is done locally by a rule-based transliterator (`src/romanize.ts`), so it is
+  casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
+- Sessions that drop (or get a `goAway`) reconnect on their own with a fresh token; after 5 drops
+  in a minute the panel stops and shows the error.
+
+## Using it in class
+
+1. Open the site in Chrome on the laptop you cast from, enter the passcode once (it is remembered),
+   and press **Start listening**. Allow the mic.
+2. Put the window beside your slides, or press the **pop-out** button: it opens a small window that
+   stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast.
+3. **S / M / L** in the top bar changes the text size at any time. **Pause** (or the `P` key) stops
+   listening. The gear has layout (side panel, bottom captions, card), light/dark, push-to-talk
+   (hold Space or the on-screen button), romanized Hindi, showing the original, and mic choice.
+
+The kids are in the room, so everything comes through one mic. A mic that picks up the room well
+(a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
+
+Try it without a mic or key at `/?demo`, which plays a scripted lesson through the same caption code.
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
+npm run dev            # http://localhost:5173
+npm test               # unit tests (transcript, romanizer, token endpoint)
+npm run build          # typecheck + production build
+```
+
+## Deploy
+
+Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`. CI (`.github/workflows/ci.yml`) runs the
+tests and build on every PR.
+
+## Cost
+
+Both sessions receive all audio, so a class hour is billed twice for input. Roughly $2–4 per hour
+at preview pricing (check current Gemini pricing).
