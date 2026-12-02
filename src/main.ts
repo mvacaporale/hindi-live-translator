@@ -13,7 +13,7 @@ interface Settings {
   mic: 'auto' | 'ptt';
   rom: boolean;
   speak: boolean; // read Hindi translations aloud (ElevenLabs)
-  voiceStyle: 'soft' | 'warm' | 'clear'; // presets in server/speak.ts
+  voiceStyle: 'soft' | 'warm' | 'clear' | 'custom'; // presets in server/speak.ts
   volume: number;
   orig: boolean;
   device: string;
