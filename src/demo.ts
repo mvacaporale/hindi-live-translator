@@ -1,8 +1,8 @@
 // ?demo plays a scripted lesson through the same event path as the real sessions,
 // so the panel can be tried (and screenshotted) without a mic or an API key.
-import type { TranscriptEvent } from './transcript';
+import type { Lane, TranscriptEvent } from './transcript';
 
-const SCRIPT: { lane: 'hi' | 'en'; src: string; tr: string }[] = [
+const SCRIPT: { lane: Lane; src: string; tr: string }[] = [
   { lane: 'hi', src: "Good morning everyone! Today we're learning about the planets.", tr: 'सुप्रभात सबको! आज हम ग्रहों के बारे में सीखेंगे।' },
   { lane: 'en', src: 'सबसे बड़ा ग्रह कौन सा है?', tr: 'Which planet is the biggest?' },
   { lane: 'hi', src: 'Great question! Jupiter is the biggest planet.', tr: 'बहुत अच्छा सवाल! बृहस्पति सबसे बड़ा ग्रह है।' },
@@ -14,7 +14,7 @@ const SCRIPT: { lane: 'hi' | 'en'; src: string; tr: string }[] = [
 
 // Each line as a list of events, one tick apart: words heard, translation streaming, turn ends.
 function lineEvents(line: (typeof SCRIPT)[number]): TranscriptEvent[][] {
-  const other = line.lane === 'hi' ? 'en' : 'hi';
+  const other: Lane = line.lane === 'hi' ? 'en' : 'hi';
   const ticks: TranscriptEvent[][] = [];
   const words = line.src.split(' ');
   words.forEach((w, i) => {

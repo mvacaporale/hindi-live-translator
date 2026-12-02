@@ -8,7 +8,7 @@ import type { Lane, TranscriptEvent } from './transcript';
 
 export type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'reconnecting' | 'error';
 
-export interface TokenInfo { token: string; model: string }
+interface TokenInfo { token: string; model: string }
 
 export interface TranslatorHooks {
   getToken(lane: Lane): Promise<TokenInfo>;
@@ -95,13 +95,13 @@ export class Translator {
   hold(on: boolean) {
     if (on === this.held) return;
     this.held = on;
-    if (on) for (const s of Object.values(this.sessions)) s?.sendRealtimeInput({ audioStreamEnd: true });
+    if (on) this.endAudio();
   }
 
   setPaused(p: boolean) {
     if (this.stopped || p === this.paused) return;
     this.paused = p;
-    if (p) for (const s of Object.values(this.sessions)) s?.sendRealtimeInput({ audioStreamEnd: true });
+    if (p) this.endAudio();
     this.hooks.onStatus(p ? 'paused' : 'listening');
   }
 
@@ -121,6 +121,10 @@ export class Translator {
     this.hooks.onLevel(0);
   }
 
+  private endAudio() {
+    for (const s of Object.values(this.sessions)) s?.sendRealtimeInput({ audioStreamEnd: true });
+  }
+
   private onAudio(pcm: ArrayBuffer, rms: number) {
     if (this.paused || this.held) { this.hooks.onLevel(0); return; }
     this.hooks.onLevel(rms);
@@ -133,7 +137,7 @@ export class Translator {
   private async connect(lane: Lane) {
     const { token, model } = await this.hooks.getToken(lane);
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
-    let session: Session | undefined = undefined;
+    let session: Session | undefined;
     session = await ai.live.connect({
       model,
       config: liveConfig(lane), // must match what the token locked in

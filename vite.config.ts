@@ -7,9 +7,9 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       {
-        name: 'token-endpoint',
+        name: 'api-endpoints',
         configureServer(server) {
-          // Same endpoint as the Vercel function, for `npm run dev` on the Mac.
+          // Same endpoints as the Vercel functions, for `npm run dev` on the Mac.
           server.middlewares.use('/api/token', async (req, res) => {
             const pass = req.headers['x-passcode'];
             const lane = req.headers['x-lane'];
