@@ -9,7 +9,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical).
-- `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Voice presets (soft/warm/clear/custom, custom = the user's cloned voice) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
+- `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too. Voice presets (soft/warm/clear/custom, custom = the user's cloned voice) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
