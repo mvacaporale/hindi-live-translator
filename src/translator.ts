@@ -21,7 +21,6 @@ const SAMPLE_RATE = 16000;
 const LANES: Lane[] = ['hi', 'en'];
 // Live Translate streams without clear turn ends, so a pause this long ends the caption line.
 export const SILENCE_MS = 1100;
-export const QUICK_SILENCE_MS = 600;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
 // Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
@@ -60,7 +59,6 @@ export class Translator {
   private paused = false;
   private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
-  silenceMs = SILENCE_MS; // how long a pause ends a caption line
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
 
   constructor(private hooks: TranslatorHooks) {}
@@ -157,7 +155,7 @@ export class Translator {
     if (c?.turnComplete) this.endLine(lane);
     else if (heard || said) {
       clearTimeout(this.silence[lane]);
-      this.silence[lane] = setTimeout(() => this.endLine(lane), this.silenceMs);
+      this.silence[lane] = setTimeout(() => this.endLine(lane), SILENCE_MS);
     }
     if (m.goAway) this.sessions[lane]?.close(); // server is about to end it; reconnect now
   }
