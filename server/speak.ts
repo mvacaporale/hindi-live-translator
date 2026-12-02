@@ -22,6 +22,8 @@ export const VOICE_STYLES = {
   warm: { voice: 'pFZP5JQG7iQjIQuC4Bku', settings: { stability: 0.7, similarity_boost: 0.75, style: 0, use_speaker_boost: false, speed: 0.95 } },
   // Michaelangelo's own cloned voice (ElevenLabs Instant Voice Clone, 2026-12-02).
   custom: { voice: 'iqMokyb1H60iIJ0NoSfi', settings: { stability: 0.7, similarity_boost: 0.85, style: 0, use_speaker_boost: true, speed: 0.95 } },
+  // His friend Satyam's voice (ElevenLabs voice id he supplied, 2026-12-02).
+  satyam: { voice: 'm7eAJqWZ5ELoA8qyQxVw', settings: { stability: 0.7, similarity_boost: 0.85, style: 0, use_speaker_boost: true, speed: 0.95 } },
   clear: { voice: '', settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 } },
 } as const;
 export type VoiceStyle = keyof typeof VOICE_STYLES;
