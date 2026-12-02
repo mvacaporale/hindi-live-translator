@@ -8,6 +8,7 @@ import { Translator, type Status } from './translator';
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
   layout: 'side' | 'bottom' | 'card';
+  bar: 'compact' | 'minimal'; // top bar style; Minimal drops the You/Class chips
   size: 's' | 'm' | 'l';
   theme: 'light' | 'dark';
   mic: 'auto' | 'ptt';
@@ -18,7 +19,7 @@ interface Settings {
   orig: boolean;
   device: string;
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
+const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -35,10 +36,11 @@ const app = $('app'), feed = $('feed');
 const demo = new URLSearchParams(location.search).has('demo');
 
 function applySettings() {
-  Object.assign(app.dataset, { layout: settings.layout, size: settings.size, theme: settings.theme, mic: settings.mic });
+  Object.assign(app.dataset, { layout: settings.layout, bar: settings.bar, size: settings.size, theme: settings.theme, mic: settings.mic });
   app.classList.toggle('rom-on', settings.rom);
   app.classList.toggle('orig-on', settings.orig);
-  document.querySelectorAll<HTMLButtonElement>('.sizes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === settings.size)));
+  $('sizeLetter').textContent = settings.size.toUpperCase();
+  app.classList.toggle('speak-on', settings.speak);
   document.querySelectorAll<HTMLElement>('.seg').forEach((seg) => {
     const k = seg.dataset.key as keyof Settings;
     seg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === settings[k])));
@@ -104,6 +106,8 @@ function render() {
   const live = list.find((e) => e.live);
   $('pt').classList.toggle('on', live?.who === 't');
   $('ps').classList.toggle('on', live?.who === 's');
+  app.dataset.live = live?.who ?? '';
+  showStatus();
 }
 
 // ---- speaking Hindi aloud ----
@@ -144,10 +148,19 @@ const LABEL: Record<Status, string> = {
   idle: 'Not started', connecting: 'Connecting…', listening: 'Listening', paused: 'Paused',
   reconnecting: 'Reconnecting…', error: 'Stopped',
 };
+let note = ''; // a short message that briefly replaces the status
+function showStatus() {
+  const s = (app.dataset.status as Status) || 'idle';
+  const who = app.dataset.live === 't' ? 'You' : app.dataset.live === 's' ? 'Class' : '';
+  // The Minimal bar has no You/Class chips, so the status says who is talking.
+  $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `${who} speaking` : LABEL[s]);
+}
 function setStatus(s: Status, detail?: string) {
   app.dataset.status = s;
-  $('status').textContent = LABEL[s];
-  $('pause').textContent = s === 'paused' ? 'Resume' : 'Pause';
+  const label = s === 'paused' ? 'Resume listening (P)' : 'Pause listening (P)';
+  $('pause').title = label;
+  $('pause').setAttribute('aria-label', label);
+  showStatus();
   if (s === 'error') showStart(detail || 'Something went wrong.');
 }
 
@@ -162,7 +175,7 @@ const translator = new Translator({
   },
   onEvent: emit,
   onStatus: setStatus,
-  onLevel: (rms) => { $('level').style.height = `${Math.min(100, rms * 400)}%`; },
+  onLevel: (rms) => { app.style.setProperty('--lvl', String(Math.min(1, rms * 4))); },
 });
 
 function showStart(error?: string) {
@@ -225,6 +238,7 @@ async function popOut() {
   $('popout').hidden = true;
   pip.addEventListener('pagehide', () => { document.body.append(app); $('popout').hidden = false; });
 }
+if (!('documentPictureInPicture' in window)) $('popout').hidden = true;
 // ---- updates: a new deploy changes the hashed script name in index.html ----
 const myScript = document.querySelector<HTMLScriptElement>('script[src*="/assets/"]')?.getAttribute('src');
 async function checkForUpdate() {
@@ -242,19 +256,21 @@ window.addEventListener('focus', () => { void checkForUpdate(); });
 void checkForUpdate();
 
 function alertInline(msg: string) {
-  $('status').textContent = msg;
-  setTimeout(() => setStatus((app.dataset.status as Status) || 'idle'), 3000);
+  note = msg;
+  showStatus();
+  setTimeout(() => { note = ''; showStatus(); }, 3000);
 }
 
 // ---- wiring ----
-document.querySelectorAll<HTMLButtonElement>('.sizes button').forEach((b) =>
-  b.addEventListener('click', () => { settings.size = b.dataset.size as Settings['size']; applySettings(); }));
+const SIZES: Settings['size'][] = ['s', 'm', 'l'];
+$('size').addEventListener('click', () => { settings.size = SIZES[(SIZES.indexOf(settings.size) + 1) % 3]; applySettings(); });
 document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
   seg.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     (settings as unknown as Record<string, string>)[seg.dataset.key!] = b.dataset.v!;
     applySettings();
+    showStatus();
     if (seg.dataset.key === 'voiceStyle') speaker.stop();
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));

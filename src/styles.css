@@ -11,18 +11,23 @@ svg .fill{fill:currentColor;stroke:none}
 .app[data-theme=dark]{--bg:#11131c;--ink:#f4f5fa;--mute:#9aa0b4;--line:#2a2d3c;--card:#1a1d29;--tname:#8f9bff}
 .app[data-size=s]{--fs:22px}.app[data-size=m]{--fs:28px}.app[data-size=l]{--fs:36px}
 
-.ph{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex:none}
-.ptop{display:flex;align-items:center;gap:8px}
-.dot{width:10px;height:10px;border-radius:50%;background:#9aa0b4;flex:none}
-.app[data-status=listening] .dot{background:#2fbf71;box-shadow:0 0 0 4px #2fbf7133}
+.ph{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+.ptop{display:flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa0b4;flex:none;margin:0 2px 0 4px}
+/* The dot's ring follows the mic level (--lvl, 0..1). */
+.app[data-status=listening] .dot{background:#2fbf71;box-shadow:0 0 0 calc(3px + var(--lvl,0)*5px) #2fbf7133;transition:box-shadow .08s}
 .app[data-status=connecting] .dot,.app[data-status=reconnecting] .dot{background:#f4a20c}
 .app[data-status=error] .dot{background:#e5484d}
-.status{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
-.sizes{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
-.sizes button{border:0;background:var(--card);padding:2px 9px;font-weight:600;font-size:14px;cursor:pointer}
-.sizes button[aria-pressed=true]{background:var(--t);color:#fff}
-.icon{flex:none;display:grid;place-items:center;min-width:32px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;cursor:pointer}
+.status{flex:1;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
 .icon svg{width:18px;height:18px}
+/* Text size: one tap cycles S, M, L. */
+.size{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 7px;line-height:1}
+.size small{font-size:10px;color:var(--tname);align-self:flex-end;margin-bottom:9px}
+/* Pause shows two bars while listening and a play arrow while paused. */
+#pause .play,.app[data-status=paused] #pause .bars{display:none}
+.app[data-status=paused] #pause .play{display:inline}
+.app[data-status=paused] #pause{background:var(--t);color:#fff;border-color:var(--t)}
 /* Speaker button: lit while the voice is on, pulsing while it speaks. */
 #voice .waves{display:none}
 #voice[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
@@ -37,18 +42,21 @@ svg .fill{fill:currentColor;stroke:none}
 #refresh.update::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:#e5484d;border:2px solid var(--bg)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--t);outline-offset:1px}
 
-.srcs{display:flex;gap:8px;align-items:center}
-.pill{flex:1;display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:9px;background:var(--card);border:1.5px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
-.pill svg{width:18px;height:18px;flex:none}
-.pill.on.t{border-color:var(--t);color:var(--tname)}.pill.on.s{border-color:var(--s)}
-.meter{width:8px;height:30px;border-radius:4px;background:var(--card);border:1px solid var(--line);position:relative;overflow:hidden;flex:none}
-.meter i{position:absolute;left:0;right:0;bottom:0;height:0;background:#2fbf71;transition:height .08s}
+.srcs{display:flex;gap:6px}
+.pill{flex:1;position:relative;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;background:var(--card);border:1.5px solid transparent;font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill svg{width:16px;height:16px;flex:none}
+.pill.on.t{border-color:var(--t);color:var(--tname)}.pill.on.s{border-color:var(--s);color:var(--ink)}
+/* Mic level: a thin bar along the bottom of the You chip. */
+.pill .lvl{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--lvl,0)*100%);background:#2fbf71;transition:width .08s}
+.app[data-bar=minimal] .srcs{display:none}
+.app[data-bar=minimal][data-live=t] .status{color:var(--tname)}
+.app[data-bar=minimal][data-live=s] .status{color:var(--s)}
 .ptt{display:none;padding:10px;border-radius:10px;border:1.5px solid var(--t);background:var(--card);font-weight:700;cursor:pointer;touch-action:none}
 .ptt small{font-weight:500;color:var(--mute);margin-left:6px}
 .ptt.on{background:var(--t);color:#fff}.ptt.on small{color:#fffc}
 .app[data-mic=ptt] .ptt{display:block}
 
-.feed{flex:1;display:flex;flex-direction:column;gap:14px;padding:14px 16px;overflow-y:auto;scrollbar-width:thin}
+.feed{flex:1;display:flex;flex-direction:column;gap:14px;padding:14px 16px;overflow-y:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(transparent,#000 18px);mask-image:linear-gradient(transparent,#000 18px)}
 .feed::before{content:"";margin-top:auto}
 .empty{color:var(--mute);font-size:18px;text-align:center;margin:auto 0}
 .e{border-left:5px solid var(--c);padding:2px 0 2px 12px;flex:none}
@@ -67,7 +75,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .app[data-layout=bottom]{display:grid;grid-template-columns:minmax(200px,26%) 1fr}
 .app[data-layout=bottom] .ph{border-bottom:0;border-right:1px solid var(--line);justify-content:center}
 .app[data-layout=bottom] .ptop{flex-wrap:wrap}
-.app[data-layout=bottom] .status{flex-basis:100%}
+.app[data-layout=bottom] .status{flex:1 0 calc(100% - 24px)}
 .app[data-layout=bottom] .srcs{flex-wrap:wrap}
 .app[data-layout=bottom] .feed{gap:6px;padding:10px 20px}
 .app[data-layout=bottom] .e:not(:nth-last-child(-n+2)),.app[data-layout=card] .e:not(:last-child){display:none}
@@ -85,17 +93,29 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);width:100%}
 .go{padding:12px 16px;border-radius:10px;border:0;background:var(--t);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
 .err{color:#e5484d;font-weight:600}
+.settings{gap:6px;padding:0 16px 24px}
+.shead{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:var(--bg);padding:16px 0 8px;margin-bottom:2px}
 .settings h2{margin:0;font-size:24px}
+.shead .go{padding:8px 18px;font-size:15px}
+.settings h3{margin:10px 2px 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.group{display:flex;flex-direction:column;gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px}
 .row{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--mute)}
-.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
-.seg button{flex:1;border:0;background:none;padding:7px 10px;border-radius:7px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap}
+.seg{display:flex;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;overflow-x:auto;scrollbar-width:none}
+.seg button{flex:1 0 auto;border:0;background:none;padding:7px 10px;border-radius:7px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--tname);font-weight:700;box-shadow:0 1px 2px #0002}
-.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
-.chk input{width:18px;height:18px;accent-color:var(--t)}
+/* Toggle rows: label on the left, switch on the right. */
+.chk{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;font-weight:500}
+.chk span{display:flex;flex-direction:column}
+.chk small{font-size:13px;color:var(--mute)}
+.chk input{appearance:none;flex:none;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
+.chk input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:left .15s}
+.chk input:checked{background:var(--t)}
+.chk input:checked::after{left:21px}
+.voiceopts{display:flex;flex-direction:column;gap:14px}
+.app:not(.speak-on) .voiceopts{display:none}
 .volrow{display:flex;gap:10px;align-items:center}
 .volrow input{flex:1;accent-color:var(--t)}
 .volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
-.actions button:not(.go){padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer}
-.actions .go{margin-left:auto}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.actions button{flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
 [hidden]{display:none!important}
