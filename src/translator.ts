@@ -21,6 +21,12 @@ const SAMPLE_RATE = 16000;
 const LANES: Lane[] = ['hi', 'en'];
 // Live Translate streams without clear turn ends, so a pause this long ends the caption line.
 export const SILENCE_MS = 1100;
+// A Live session remembers all the audio it has heard, and Live Translate gets slower and less
+// accurate as that grows. So every few minutes both lanes are swapped for fresh sessions, at a
+// moment when nobody is mid-sentence. The replacements are connected first, so nothing is missed.
+export const ROTATE_MS = 3 * 60_000;
+const ROTATE_CHECK_MS = 5000;
+const ROTATE_RETRY_MS = 30_000;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
 // Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
@@ -60,6 +66,10 @@ export class Translator {
   private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
+  private fresh: Partial<Record<Lane, Session>> = {}; // connected replacements waiting for a quiet moment
+  private rotateAt = 0; // when the sessions are next due to be replaced
+  private rotating = false;
+  private rotateTimer?: ReturnType<typeof setInterval>;
 
   constructor(private hooks: TranslatorHooks) {}
 
@@ -84,6 +94,8 @@ export class Translator {
       node.port.onmessage = (e) => this.onAudio(e.data.pcm, e.data.rms);
       this.ctx.createMediaStreamSource(this.stream).connect(node);
       await Promise.all(LANES.map((l) => this.connect(l)));
+      this.rotateAt = Date.now() + ROTATE_MS;
+      this.rotateTimer = setInterval(() => void this.rotate(), ROTATE_CHECK_MS);
       this.hooks.onStatus('listening');
     } catch (e) {
       this.stop();
@@ -112,8 +124,10 @@ export class Translator {
     this.stopped = true;
     for (const t of Object.values(this.silence)) clearTimeout(t);
     this.silence = {};
-    for (const s of Object.values(this.sessions)) s?.close();
+    clearInterval(this.rotateTimer);
+    for (const s of [...Object.values(this.sessions), ...Object.values(this.fresh)]) s?.close();
     this.sessions = {};
+    this.fresh = {};
     this.stream?.getTracks().forEach((t) => t.stop());
     this.ctx?.close();
     this.ctx = undefined;
@@ -135,6 +149,10 @@ export class Translator {
   }
 
   private async connect(lane: Lane) {
+    this.sessions[lane] = await this.open(lane);
+  }
+
+  private async open(lane: Lane): Promise<Session> {
     const { token, model } = await this.hooks.getToken(lane);
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     let session: Session | undefined;
@@ -142,15 +160,47 @@ export class Translator {
       model,
       config: liveConfig(lane), // must match what the token locked in
       callbacks: {
-        onmessage: (m: LiveServerMessage) => this.onMessage(lane, m),
+        onmessage: (m: LiveServerMessage) => session && this.onMessage(lane, session, m),
         onerror: (e: ErrorEvent) => console.warn(`[${lane}] error`, e.message),
         onclose: (e: CloseEvent) => session && this.onClose(lane, session, e),
       },
     });
-    this.sessions[lane] = session;
+    return session;
   }
 
-  private onMessage(lane: Lane, m: LiveServerMessage) {
+  // Replaces both sessions once they are due. Runs every few seconds and after each line, and
+  // only swaps while no line is in progress on either lane.
+  private async rotate() {
+    if (this.stopped || this.rotating || Date.now() < this.rotateAt) return;
+    if (LANES.some((l) => !this.sessions[l])) return; // a lane is reconnecting
+    this.rotating = true;
+    try {
+      await Promise.all(LANES.map(async (l) => {
+        if (this.fresh[l]) return;
+        const s = await this.open(l);
+        if (this.stopped) s.close();
+        else this.fresh[l] = s;
+      }));
+    } catch (e) {
+      console.warn('Could not refresh the sessions; keeping the current ones', e);
+      this.rotateAt = Date.now() + ROTATE_RETRY_MS;
+    }
+    this.rotating = false;
+    const quiet = !Object.keys(this.silence).length;
+    if (this.stopped || !quiet || LANES.some((l) => !this.fresh[l] || !this.sessions[l])) return;
+    for (const l of LANES) {
+      const old = this.sessions[l];
+      this.sessions[l] = this.fresh[l];
+      delete this.fresh[l];
+      old?.close();
+    }
+    this.rotateAt = Date.now() + ROTATE_MS;
+    if (DEBUG) console.log('sessions refreshed');
+  }
+
+  private onMessage(lane: Lane, session: Session, m: LiveServerMessage) {
+    if (m.goAway) session.close(); // server is about to end it; reconnect (or replace) now
+    if (this.sessions[lane] !== session) return;
     if (DEBUG) console.log(`[${lane}]`, JSON.stringify({ ...m, serverContent: { ...m.serverContent, modelTurn: undefined } }));
     const c = m.serverContent;
     const heard = c?.inputTranscription?.text, said = c?.outputTranscription?.text;
@@ -161,16 +211,17 @@ export class Translator {
       clearTimeout(this.silence[lane]);
       this.silence[lane] = setTimeout(() => this.endLine(lane), SILENCE_MS);
     }
-    if (m.goAway) this.sessions[lane]?.close(); // server is about to end it; reconnect now
   }
 
   private endLine(lane: Lane) {
     clearTimeout(this.silence[lane]);
     delete this.silence[lane];
     this.hooks.onEvent({ type: 'turn', lane });
+    void this.rotate();
   }
 
   private async onClose(lane: Lane, session: Session, e: CloseEvent) {
+    if (this.fresh[lane] === session) delete this.fresh[lane]; // a replacement died while waiting
     if (this.stopped || this.sessions[lane] !== session) return;
     delete this.sessions[lane];
     this.hooks.onEvent({ type: 'turn', lane });

@@ -28,6 +28,12 @@ underneath.
   casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
 - Sessions that drop (or get a `goAway`) reconnect on their own with a fresh token; after 5 drops
   in a minute the panel stops and shows the error.
+- **Sessions are refreshed every 3 minutes.** A Live session remembers all the audio it has heard,
+  and translation gets slower and less accurate as that grows. So both lanes are swapped for new
+  sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
+  first and the swap waits for a pause between lines, so nothing is missed and the status never
+  leaves "Listening". If new sessions can't be opened, the current ones carry on and it tries
+  again 30 s later.
 
 - **Echoes are ignored.** Even with `echoTargetLanguage` off, a lane sometimes repeats words that
   are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
@@ -74,7 +80,7 @@ Add `?debug` to log every Gemini message to the browser console when something l
 npm install
 cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
 npm run dev            # http://localhost:5173
-npm test               # unit tests (transcript, romanizer, token and speak endpoints, speaker)
+npm test               # unit tests (transcript, romanizer, token and speak endpoints, speaker, translator)
 npm run build          # typecheck + production build
 ```
 

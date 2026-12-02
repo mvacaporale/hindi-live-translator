@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TranscriptEvent } from '../src/transcript';
+
+// A stand-in for the Gemini Live SDK: every connect() makes a session we can inspect and drive.
+interface FakeSession {
+  lane: string;
+  id: number;
+  closed: boolean;
+  audio: number; // audio chunks received
+  callbacks: { onmessage(m: object): void; onclose(e: object): void };
+  sendRealtimeInput(input: { audio?: object }): void;
+  close(): void;
+}
+const made: FakeSession[] = [];
+let failConnect = false;
+
+vi.mock('@google/genai', async (original) => ({
+  ...(await original<typeof import('@google/genai')>()),
+  GoogleGenAI: class {
+    live = {
+      connect: async ({ config, callbacks }: { config: { translationConfig: { targetLanguageCode: string } }; callbacks: FakeSession['callbacks'] }) => {
+        if (failConnect) throw new Error('no network');
+        const s: FakeSession = {
+          lane: config.translationConfig.targetLanguageCode,
+          id: made.length,
+          closed: false,
+          audio: 0,
+          callbacks,
+          sendRealtimeInput(input) { if (input.audio) this.audio++; },
+          close() { if (!this.closed) { this.closed = true; callbacks.onclose({ code: 1000, reason: '' }); } },
+        };
+        made.push(s);
+        return s;
+      },
+    };
+  },
+}));
+
+let sendMic: () => void = () => {};
+const open = () => made.filter((s) => !s.closed);
+const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
+
+async function startTranslator() {
+  const { Translator, ROTATE_MS, SILENCE_MS } = await import('../src/translator');
+  const events: TranscriptEvent[] = [];
+  const status: string[] = [];
+  const t = new Translator({
+    getToken: async () => ({ token: 't', model: 'm' }),
+    onEvent: (e) => events.push(e),
+    onStatus: (s) => status.push(s),
+    onLevel: () => {},
+  });
+  await t.start();
+  return { t, events, status, ROTATE_MS, SILENCE_MS };
+}
+
+describe('Translator session refresh', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    made.length = 0;
+    failConnect = false;
+    vi.stubGlobal('location', { search: '' });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+    vi.stubGlobal('AudioContext', class {
+      audioWorklet = { addModule: async () => {} };
+      createMediaStreamSource() { return { connect() {} }; }
+      close() {}
+    });
+    vi.stubGlobal('AudioWorkletNode', class {
+      port: { onmessage?: (e: { data: { pcm: ArrayBuffer; rms: number } }) => void } = {};
+      constructor() { sendMic = () => this.port.onmessage?.({ data: { pcm: new ArrayBuffer(8), rms: 0.1 } }); }
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:worklet');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('keeps the same two sessions until they are due', async () => {
+    const { ROTATE_MS } = await startTranslator();
+    await vi.advanceTimersByTimeAsync(ROTATE_MS - 10_000);
+    expect(made.map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+  });
+
+  it('swaps both lanes for fresh sessions when due, without a reconnect', async () => {
+    const { status, events, ROTATE_MS } = await startTranslator();
+    const first = [...made];
+    await vi.advanceTimersByTimeAsync(ROTATE_MS + 10_000);
+    expect(first.every((s) => s.closed)).toBe(true);
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+    expect(status).toEqual(['connecting', 'listening']); // never "reconnecting"
+    expect(events).toEqual([]);
+    sendMic();
+    expect(open().map((s) => s.audio)).toEqual([1, 1]);
+    expect(first.map((s) => s.audio)).toEqual([0, 0]);
+  });
+
+  it('waits for the line in progress to end before swapping', async () => {
+    const { events, ROTATE_MS, SILENCE_MS } = await startTranslator();
+    const hi = made.find((s) => s.lane === 'hi')!;
+    await vi.advanceTimersByTimeAsync(ROTATE_MS - 500);
+    // Someone keeps talking across the moment the swap is due.
+    for (let i = 0; i < 20; i++) {
+      says(hi, ' शब्द');
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(hi.closed).toBe(false);
+    expect(events.filter((e) => e.type === 'output')).toHaveLength(20);
+    await vi.advanceTimersByTimeAsync(SILENCE_MS + 100);
+    expect(events.at(-1)).toEqual({ type: 'turn', lane: 'hi' });
+    expect(hi.closed).toBe(true);
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+  });
+
+  it('ignores anything a replaced session still sends', async () => {
+    const { events, ROTATE_MS } = await startTranslator();
+    const old = made[0];
+    await vi.advanceTimersByTimeAsync(ROTATE_MS + 10_000);
+    says(old, 'late');
+    expect(events).toEqual([]);
+  });
+
+  it('keeps the current sessions when fresh ones cannot be opened, and tries again later', async () => {
+    const { status, ROTATE_MS } = await startTranslator();
+    const first = [...made];
+    failConnect = true;
+    await vi.advanceTimersByTimeAsync(ROTATE_MS + 10_000);
+    expect(first.every((s) => !s.closed)).toBe(true);
+    expect(status).toEqual(['connecting', 'listening']);
+    failConnect = false;
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(first.every((s) => s.closed)).toBe(true);
+    expect(open()).toHaveLength(2);
+  });
+
+  it('stop() closes everything, including replacements still waiting', async () => {
+    const { t, ROTATE_MS } = await startTranslator();
+    says(made[0], 'talking');
+    await vi.advanceTimersByTimeAsync(ROTATE_MS - 300);
+    for (let i = 0; i < 14; i++) { says(made[0], ' on'); await vi.advanceTimersByTimeAsync(500); }
+    expect(made).toHaveLength(4); // replacements connected and waiting
+    t.stop();
+    expect(open()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(ROTATE_MS * 2);
+    expect(made).toHaveLength(4);
+  });
+});

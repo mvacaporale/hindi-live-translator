@@ -4,7 +4,8 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 
 ## Stack
 - Vite + TypeScript, no framework. `@google/genai` in the browser for Gemini Live.
-- `src/translator.ts` (mic → 16 kHz PCM worklet → two Live Translate sessions, target `hi` and `en`),
+- `src/translator.ts` (mic → 16 kHz PCM worklet → two Live Translate sessions, target `hi` and `en`;
+  both are swapped for fresh ones every `ROTATE_MS` at a pause, because long sessions get slow and inaccurate),
   `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
   the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
@@ -15,7 +16,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 ## Commands
 ```bash
 npm install
-npm test      # vitest: transcript, romanizer, token and speak endpoints, speaker (fake audio element)
+npm test      # vitest: transcript, romanizer, token and speak endpoints, speaker (fake audio element), translator (fake Gemini SDK)
 npm run build
 npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```
