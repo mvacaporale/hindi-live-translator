@@ -87,6 +87,25 @@ and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to t
 and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
 
+## Android app
+
+`android/` is a small app that opens the live site full screen, so it updates with every deploy
+like the Mac app. It adds what a phone browser tab lacks: the mic is granted to the page through
+Android's own permission prompt, spoken Hindi plays without a tap, and the screen stays on while
+it is open. The phone volume buttons control the spoken Hindi.
+
+**Install:** on the phone, sign in to GitHub in the browser and open
+<https://github.com/mvacaporale/hindi-live-translator/releases/latest/download/live-translate.apk>,
+then open the download and allow installs from your browser when asked. A new APK (only needed when
+`android/` changes) installs over the old one: every build is signed with the committed
+`android/app/debug.keystore`.
+
+CI (`.github/workflows/android.yml`) builds the APK when `android/` changes and, on `main`,
+publishes it as release `android-v<run>`. On PRs it also runs `android/scripts/emulator-check.sh`
+on an emulator (mic granted through the real dialog, portrait screenshots in the
+`android-screens` artifact). Cloud sessions have no Android SDK, so CI is how the app gets built;
+on a Mac with Android Studio, `cd android && ./gradlew assembleDebug`.
+
 ## Cost
 
 Both sessions receive all audio, so a class hour is billed twice for input. Roughly $2–4 per hour
