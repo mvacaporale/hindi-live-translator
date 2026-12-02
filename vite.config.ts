@@ -11,7 +11,8 @@ export default defineConfig(({ mode }) => {
           // Same endpoint as the Vercel function, for `npm run dev` on the Mac.
           server.middlewares.use('/api/token', async (req, res) => {
             const pass = req.headers['x-passcode'];
-            const r = await handleTokenRequest(typeof pass === 'string' ? pass : null, env);
+            const lane = req.headers['x-lane'];
+            const r = await handleTokenRequest(typeof pass === 'string' ? pass : null, typeof lane === 'string' ? lane : null, env);
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));

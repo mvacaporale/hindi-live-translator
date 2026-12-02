@@ -2,7 +2,8 @@
 // lane "hi" translates whatever is said into Hindi, lane "en" into English.
 // With echoTargetLanguage off, each lane stays quiet when it hears its own target language,
 // so the lane that answers tells us who spoke (see transcript.ts).
-import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
+import { GoogleGenAI, type LiveServerMessage, type Session } from '@google/genai';
+import { liveConfig } from '../server/liveConfig';
 import type { Lane, TranscriptEvent } from './transcript';
 
 export type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'reconnecting' | 'error';
@@ -10,7 +11,7 @@ export type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'reconnect
 export interface TokenInfo { token: string; model: string }
 
 export interface TranslatorHooks {
-  getToken(): Promise<TokenInfo>;
+  getToken(lane: Lane): Promise<TokenInfo>;
   onEvent(ev: TranscriptEvent): void;
   onStatus(s: Status, detail?: string): void;
   onLevel(rms: number): void;
@@ -18,6 +19,9 @@ export interface TranslatorHooks {
 
 const SAMPLE_RATE = 16000;
 const LANES: Lane[] = ['hi', 'en'];
+// Live Translate streams without clear turn ends, so a pause this long ends the caption line.
+export const SILENCE_MS = 1100;
+const DEBUG = new URLSearchParams(location.search).has('debug');
 
 // Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
 const WORKLET = `
@@ -54,6 +58,7 @@ export class Translator {
   private stopped = true;
   private paused = false;
   private failures: number[] = [];
+  private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
 
   constructor(private hooks: TranslatorHooks) {}
 
@@ -97,6 +102,8 @@ export class Translator {
 
   stop() {
     this.stopped = true;
+    for (const t of Object.values(this.silence)) clearTimeout(t);
+    this.silence = {};
     for (const s of Object.values(this.sessions)) s?.close();
     this.sessions = {};
     this.stream?.getTracks().forEach((t) => t.stop());
@@ -116,17 +123,12 @@ export class Translator {
   }
 
   private async connect(lane: Lane) {
-    const { token, model } = await this.hooks.getToken();
+    const { token, model } = await this.hooks.getToken(lane);
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     let session: Session | undefined = undefined;
     session = await ai.live.connect({
       model,
-      config: {
-        responseModalities: [Modality.AUDIO], // spoken audio is ignored; we use the transcripts
-        translationConfig: { targetLanguageCode: lane, echoTargetLanguage: false },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
-      },
+      config: liveConfig(lane), // must match what the token locked in
       callbacks: {
         onmessage: (m: LiveServerMessage) => this.onMessage(lane, m),
         onerror: (e: ErrorEvent) => console.warn(`[${lane}] error`, e.message),
@@ -137,11 +139,23 @@ export class Translator {
   }
 
   private onMessage(lane: Lane, m: LiveServerMessage) {
+    if (DEBUG) console.log(`[${lane}]`, JSON.stringify({ ...m, serverContent: { ...m.serverContent, modelTurn: undefined } }));
     const c = m.serverContent;
-    if (c?.inputTranscription?.text) this.hooks.onEvent({ type: 'input', lane, text: c.inputTranscription.text });
-    if (c?.outputTranscription?.text) this.hooks.onEvent({ type: 'output', lane, text: c.outputTranscription.text });
-    if (c?.turnComplete) this.hooks.onEvent({ type: 'turn', lane });
+    const heard = c?.inputTranscription?.text, said = c?.outputTranscription?.text;
+    if (heard) this.hooks.onEvent({ type: 'input', lane, text: heard });
+    if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
+    if (c?.turnComplete) this.endLine(lane);
+    else if (heard || said) {
+      clearTimeout(this.silence[lane]);
+      this.silence[lane] = setTimeout(() => this.endLine(lane), SILENCE_MS);
+    }
     if (m.goAway) this.sessions[lane]?.close(); // server is about to end it; reconnect now
+  }
+
+  private endLine(lane: Lane) {
+    clearTimeout(this.silence[lane]);
+    delete this.silence[lane];
+    this.hooks.onEvent({ type: 'turn', lane });
   }
 
   private async onClose(lane: Lane, session: Session, e: CloseEvent) {

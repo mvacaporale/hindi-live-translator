@@ -111,8 +111,8 @@ function setStatus(s: Status, detail?: string) {
 
 // ---- translator ----
 const translator = new Translator({
-  async getToken() {
-    const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass() } });
+  async getToken(lane) {
+    const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass(), 'x-lane': lane } });
     const body = await r.json().catch(() => ({}));
     if (r.status === 401) setPass('');
     if (!r.ok) throw new Error(body.error || `Token request failed (${r.status})`);

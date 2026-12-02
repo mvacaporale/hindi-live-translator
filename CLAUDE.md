@@ -8,6 +8,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
   the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
+- `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical).
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
