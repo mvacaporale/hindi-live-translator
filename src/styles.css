@@ -1,0 +1,87 @@
+/* Same look as the approved mockup: indigo = you, marigold = the class. */
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 Mukta,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button,select,input{font:inherit;color:inherit}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg .fill{fill:currentColor;stroke:none}
+
+.app{--t:#3446d4;--s:#f4a20c;position:relative;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);overflow:hidden}
+.app[data-theme=light]{--bg:#ffffff;--ink:#16171d;--mute:#5d6170;--line:#e2e4ea;--card:#f4f5f9;--tname:#3446d4}
+.app[data-theme=dark]{--bg:#11131c;--ink:#f4f5fa;--mute:#9aa0b4;--line:#2a2d3c;--card:#1a1d29;--tname:#8f9bff}
+.app[data-size=s]{--fs:22px}.app[data-size=m]{--fs:28px}.app[data-size=l]{--fs:36px}
+
+.ph{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex:none}
+.ptop{display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa0b4;flex:none}
+.app[data-status=listening] .dot{background:#2fbf71;box-shadow:0 0 0 4px #2fbf7133}
+.app[data-status=connecting] .dot,.app[data-status=reconnecting] .dot{background:#f4a20c}
+.app[data-status=error] .dot{background:#e5484d}
+.status{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+.sizes{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.sizes button{border:0;background:var(--card);padding:2px 9px;font-weight:600;font-size:14px;cursor:pointer}
+.sizes button[aria-pressed=true]{background:var(--t);color:#fff}
+.icon{flex:none;display:grid;place-items:center;min-width:32px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;cursor:pointer}
+.icon svg{width:18px;height:18px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--t);outline-offset:1px}
+
+.srcs{display:flex;gap:8px;align-items:center}
+.pill{flex:1;display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:9px;background:var(--card);border:1.5px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
+.pill svg{width:18px;height:18px;flex:none}
+.pill.on.t{border-color:var(--t);color:var(--tname)}.pill.on.s{border-color:var(--s)}
+.meter{width:8px;height:30px;border-radius:4px;background:var(--card);border:1px solid var(--line);position:relative;overflow:hidden;flex:none}
+.meter i{position:absolute;left:0;right:0;bottom:0;height:0;background:#2fbf71;transition:height .08s}
+.ptt{display:none;padding:10px;border-radius:10px;border:1.5px solid var(--t);background:var(--card);font-weight:700;cursor:pointer;touch-action:none}
+.ptt small{font-weight:500;color:var(--mute);margin-left:6px}
+.ptt.on{background:var(--t);color:#fff}.ptt.on small{color:#fffc}
+.app[data-mic=ptt] .ptt{display:block}
+
+.feed{flex:1;display:flex;flex-direction:column;gap:14px;padding:14px 16px;overflow-y:auto;scrollbar-width:thin}
+.feed::before{content:"";margin-top:auto}
+.empty{color:var(--mute);font-size:18px;text-align:center;margin:auto 0}
+.e{border-left:5px solid var(--c);padding:2px 0 2px 12px;flex:none}
+.e.t{--c:var(--t)}.e.s{--c:var(--s)}
+.who{font-size:13px;font-weight:600;color:var(--mute)}
+.who b{color:var(--c);font-weight:700}
+.e.t .who b{color:var(--tname)}
+.tr{font-size:var(--fs);font-weight:700;line-height:1.25;margin:2px 0 0;overflow-wrap:anywhere}
+.tr.wait{color:var(--mute);font-weight:500;font-size:calc(var(--fs)*.7)}
+.rom{font-size:calc(var(--fs)*.58);color:var(--mute);margin:1px 0 0;font-style:italic}
+.src{font-size:calc(var(--fs)*.58);color:var(--mute);margin:2px 0 0}
+.e.live .src{color:var(--ink)}
+.app:not(.rom-on) .rom,.app:not(.orig-on) .e:not(.live) .src{display:none}
+
+/* Bottom captions: a wide, short window. Controls on the left, the last two lines on the right. */
+.app[data-layout=bottom]{display:grid;grid-template-columns:minmax(200px,26%) 1fr}
+.app[data-layout=bottom] .ph{border-bottom:0;border-right:1px solid var(--line);justify-content:center}
+.app[data-layout=bottom] .srcs{flex-wrap:wrap}
+.app[data-layout=bottom] .feed{gap:6px;padding:10px 20px}
+.app[data-layout=bottom] .e:not(:nth-last-child(-n+2)),.app[data-layout=card] .e:not(:last-child){display:none}
+.app[data-layout=bottom] .e:not(:last-child){opacity:.55}
+.app[data-layout=bottom] .e:not(:last-child) .tr{font-size:calc(var(--fs)*.7)}
+/* Card: a small window that shows only the latest line. */
+.app[data-layout=card] .srcs{display:none}
+.app[data-layout=card][data-mic=ptt] .ptt{display:block}
+
+.start,.settings{position:absolute;inset:0;background:var(--bg);padding:24px 20px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;z-index:2}
+.start{justify-content:center}
+.start h1{font-size:32px;line-height:1.05;margin:0;letter-spacing:-.02em}
+.start p{margin:0;color:var(--mute)}
+.start a{color:var(--tname);font-weight:600}
+.start label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);width:100%}
+.go{padding:12px 16px;border-radius:10px;border:0;background:var(--t);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
+.err{color:#e5484d;font-weight:600}
+.settings h2{margin:0;font-size:24px}
+.row{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{flex:1;border:0;background:none;padding:7px 10px;border-radius:7px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--tname);font-weight:700;box-shadow:0 1px 2px #0002}
+.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--t)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.actions button:not(.go){padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.actions .go{margin-left:auto}
+[hidden]{display:none!important}
+.app[data-layout=bottom] .ptop{flex-wrap:wrap}
+.app[data-layout=bottom] .status{flex-basis:100%}

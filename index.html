@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Translate</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
+</head>
+<body>
+  <div class="app" id="app" data-layout="side" data-size="m" data-theme="light" data-mic="auto">
+    <header class="ph">
+      <div class="ptop">
+        <i class="dot" id="dot"></i><span class="status" id="status">Not started</span>
+        <div class="sizes" role="group" aria-label="Text size">
+          <button type="button" data-size="s">S</button><button type="button" data-size="m">M</button><button type="button" data-size="l">L</button>
+        </div>
+        <button type="button" class="icon" id="pause" title="Pause listening (P)">Pause</button>
+        <button type="button" class="icon" id="popout" title="Pop out: a small window that stays on top of your slides">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fill"/></svg>
+        </button>
+        <button type="button" class="icon" id="gear" title="Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+        </button>
+      </div>
+      <div class="srcs">
+        <div class="pill t" id="pt"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>You · English</div>
+        <div class="pill s" id="ps"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2-5 5-5s5 2 5 5M11 19c0-3 2-5 5-5s5 2 5 5"/></svg>Class · हिंदी</div>
+        <div class="meter" title="Mic level"><i id="level"></i></div>
+      </div>
+      <button type="button" class="ptt" id="ptt">Hold to talk <small>or hold Space</small></button>
+    </header>
+
+    <main class="feed" id="feed" aria-live="polite"></main>
+
+    <section class="start" id="start">
+      <h1>Live translate</h1>
+      <p>English and हिंदी captions for your class. Place this window beside your slides, or pop it out so it stays on top.</p>
+      <label id="passWrap">Passcode<input id="pass" type="password" autocomplete="current-password"></label>
+      <button type="button" class="go" id="go">Start listening</button>
+      <p class="err" id="err" hidden></p>
+      <a href="?demo">Watch a demo instead</a>
+    </section>
+
+    <section class="settings" id="settings" hidden>
+      <h2>Settings</h2>
+      <div class="row"><span>Layout</span><div class="seg" data-key="layout">
+        <button type="button" data-v="side">Side panel</button><button type="button" data-v="bottom">Bottom captions</button><button type="button" data-v="card">Card</button></div></div>
+      <div class="row"><span>Panel</span><div class="seg" data-key="theme">
+        <button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
+      <div class="row"><span>Mic</span><div class="seg" data-key="mic">
+        <button type="button" data-v="auto">Always listening</button><button type="button" data-v="ptt">Push to talk</button></div></div>
+      <label class="chk"><input type="checkbox" id="rom">Romanized Hindi</label>
+      <label class="chk"><input type="checkbox" id="orig">Show what was said</label>
+      <label class="row">Microphone<select id="device"><option value="">Default mic</option></select></label>
+      <div class="actions">
+        <button type="button" id="clear">Clear captions</button>
+        <button type="button" id="forget">Forget passcode</button>
+        <button type="button" class="go" id="done">Done</button>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# hindi-live-translator
+
+Live English↔Hindi caption panel for teaching over a cast screen. See README.md.
+
+## Stack
+- Vite + TypeScript, no framework. `@google/genai` in the browser for Gemini Live.
+- `src/translator.ts` (mic → 16 kHz PCM worklet → two Live Translate sessions, target `hi` and `en`),
+  `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
+  the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
+  `src/demo.ts` (`?demo` scripted lesson).
+- `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
+
+## Commands
+```bash
+npm install
+npm test
+npm run build
+npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
+```
+
+## Conventions
+- Never put the Gemini key in client code; the browser only gets ephemeral tokens.
+- Defaults in `src/main.ts` `DEFAULTS` are Michaelangelo's picks (side panel, M, light, always
+  listening, romanized on, original on). Text size must stay a one-tap control in the top bar.
+- UI changes: check `/?demo` in a headless browser at side (420×760), bottom (1280×250) and card sizes.
+- Deploy = merge to `main` (Vercel Git-connected). Keep README.md current.
