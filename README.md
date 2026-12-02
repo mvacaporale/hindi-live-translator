@@ -14,8 +14,15 @@ underneath.
   English, only the Hindi session answers; when a kid speaks Hindi, only the English session
   answers. That is how the panel knows who spoke (`src/transcript.ts`). The spoken audio the model
   returns is ignored; only the transcripts are used.
-- The browser never sees the API key. `POST /api/token` (with the passcode in `x-passcode`) mints a
-  single-use ephemeral token per session (`server/token.ts`). It runs as a Vercel function
+- Live Translate streams without reliable turn ends, so a caption line ends after a 1.1 s pause
+  (`SILENCE_MS` in `src/translator.ts`) or at a sentence end once a translation passes 160
+  characters (`SPLIT_CHARS` in `src/transcript.ts`).
+- Input transcription is hinted to English and Hindi (`languageCodes`), which stops stray
+  detections such as Vietnamese.
+- The browser never sees the API key. `POST /api/token` (headers `x-passcode`, and `x-lane`: `hi` or
+  `en`) mints a single-use ephemeral token per session (`server/token.ts`). Each token locks that
+  lane's full setup (`server/liveConfig.ts`), target language included: with only the model locked,
+  Gemini ignored the client's target language and translated everything into English. It runs as a Vercel function
   (`api/token.ts`) when deployed and inside the Vite dev server locally.
 - Romanized Hindi is done locally by a rule-based transliterator (`src/romanize.ts`), so it is
   casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
@@ -36,6 +43,7 @@ The kids are in the room, so everything comes through one mic. A mic that picks 
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
 
 Try it without a mic or key at `/?demo`, which plays a scripted lesson through the same caption code.
+Add `?debug` to log every Gemini message to the browser console when something looks wrong.
 
 ## Run locally
 

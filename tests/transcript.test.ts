@@ -27,17 +27,28 @@ describe('transcript', () => {
     expect(s.entries[0]).toMatchObject({ who: 's', src: 'सबसे बड़ा ग्रह?', tr: 'The biggest planet?' });
   });
 
-  it('drops the other lane while it is still finishing the same turn', () => {
+  it('clears the other lane\'s copy of a finished line, then follows the next speaker at once', () => {
     let s = run([
       { type: 'input', lane: 'hi', text: 'Hello' },
+      { type: 'input', lane: 'en', text: 'Hello' },
       { type: 'output', lane: 'hi', text: 'नमस्ते' },
       { type: 'turn', lane: 'hi' },
-      { type: 'input', lane: 'en', text: 'Hello' }, // late copy from the other lane
     ]);
     expect(liveEntry(s)).toBeNull();
-    s = reduce(s, { type: 'turn', lane: 'en' });
-    s = reduce(s, { type: 'input', lane: 'en', text: 'क्या' });
+    s = reduce(s, { type: 'input', lane: 'en', text: 'क्या' }); // a kid answers straight away
     expect(liveEntry(s)).toMatchObject({ who: 's', src: 'क्या', live: true });
+  });
+
+  it('cuts a long translation at a sentence end', () => {
+    const long = 'This is a long sentence that keeps going. '.repeat(4).trim();
+    const s = run([
+      { type: 'input', lane: 'en', text: 'बहुत लंबा' },
+      { type: 'output', lane: 'en', text: long },
+      { type: 'output', lane: 'en', text: ' Next' },
+    ]);
+    expect(s.entries).toHaveLength(1);
+    expect(s.entries[0]).toMatchObject({ who: 's', tr: long });
+    expect(liveEntry(s)).toMatchObject({ who: 's', tr: 'Next' });
   });
 
   it('shows the live line with its partial translation', () => {

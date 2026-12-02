@@ -3,7 +3,9 @@
 // Lane "hi" translates into Hindi, so it only produces output when you (English) speak.
 // Lane "en" translates into English, so it only produces output when the class (Hindi) speaks.
 // Both lanes hear the same mic and both send input transcripts; whichever lane produces a
-// translation for a turn owns it, and the other lane's copy of that turn is dropped.
+// translation for a line owns it, and the other lane's copy of those words is cleared.
+// Live Translate rarely sends turn ends, so the translator ends a line after a pause, and a
+// long translation is cut at a sentence end so captions don't grow into a wall of text.
 
 export type Lane = 'hi' | 'en';
 export type Who = 't' | 's'; // teacher (you) or students (class)
@@ -25,7 +27,6 @@ export type TranscriptEvent =
 interface LaneState {
   input: string;
   output: string;
-  muted: boolean; // the other lane already claimed this turn
 }
 
 export interface TranscriptState {
@@ -35,8 +36,9 @@ export interface TranscriptState {
 }
 
 export const MAX_ENTRIES = 30;
+export const SPLIT_CHARS = 160;
 
-const emptyLane = (): LaneState => ({ input: '', output: '', muted: false });
+const emptyLane = (): LaneState => ({ input: '', output: '' });
 
 export function initialState(): TranscriptState {
   return { entries: [], lanes: { hi: emptyLane(), en: emptyLane() }, nextId: 1 };
@@ -61,29 +63,29 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
   const lane = lanes[ev.lane];
   let { entries, nextId } = state;
 
+  const finish = (l: Lane) => {
+    const src = tidy(lanes[l].input) || tidy(lanes[other(l)].input);
+    entries = [...entries, { id: nextId++, who: whoForLane(l), src, tr: tidy(lanes[l].output), live: false }].slice(-MAX_ENTRIES);
+    lanes[l] = emptyLane();
+    // The other lane heard the same words; they belong to this line now.
+    lanes[other(l)] = { ...lanes[other(l)], input: '' };
+  };
+
   if (ev.type === 'input') {
-    if (!lane.muted) lane.input = appendPiece(lane.input, ev.text);
+    lane.input = appendPiece(lane.input, ev.text);
   } else if (ev.type === 'output') {
-    if (!lane.muted) lane.output = appendPiece(lane.output, ev.text);
+    lane.output = appendPiece(lane.output, ev.text);
+    if (lane.output.length >= SPLIT_CHARS && /[.?!।]\s*$/.test(lane.output)) finish(ev.lane);
   } else if (ev.type === 'turn') {
-    if (lane.muted) {
-      lanes[ev.lane] = emptyLane();
-    } else if (tidy(lane.output)) {
-      const src = tidy(lane.input) || tidy(lanes[other(ev.lane)].input);
-      entries = [...entries, { id: nextId++, who: whoForLane(ev.lane), src, tr: tidy(lane.output), live: false }].slice(-MAX_ENTRIES);
-      lanes[ev.lane] = emptyLane();
-      // The other lane heard the same words; drop its copy until its own turn ends.
-      lanes[other(ev.lane)] = { input: '', output: '', muted: true };
-    } else {
-      lanes[ev.lane] = emptyLane();
-    }
+    if (tidy(lane.output)) finish(ev.lane);
+    else lanes[ev.lane] = { ...emptyLane() };
   }
   return { entries, lanes, nextId };
 }
 
 // The line being spoken right now, if any, for the panel to show under the finished ones.
 export function liveEntry(state: TranscriptState): Entry | null {
-  const cands = (['hi', 'en'] as Lane[]).filter((l) => !state.lanes[l].muted);
+  const cands: Lane[] = ['hi', 'en'];
   const withOutput = cands.find((l) => tidy(state.lanes[l].output));
   if (withOutput) {
     const l = state.lanes[withOutput];
