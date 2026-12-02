@@ -10,6 +10,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   `src/demo.ts` (`?demo` scripted lesson).
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical).
 - `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking.
+- `desktop/` is the Electron Mac app (`main.js`): an always-on-top window (all Spaces, over full screen) that loads the deployed site. Own package.json; `desktop.yml` packages and smoke-tests it on macOS.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
