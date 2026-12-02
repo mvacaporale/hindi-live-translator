@@ -13,10 +13,12 @@ interface Settings {
   mic: 'auto' | 'ptt';
   rom: boolean;
   speak: boolean; // read Hindi translations aloud (ElevenLabs)
+  voiceStyle: 'soft' | 'warm' | 'clear'; // presets in server/speak.ts
+  volume: number;
   orig: boolean;
   device: string;
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -45,6 +47,8 @@ function applySettings() {
   $<HTMLInputElement>('speak').checked = settings.speak;
   $('voice').setAttribute('aria-pressed', String(settings.speak));
   $<HTMLInputElement>('orig').checked = settings.orig;
+  $<HTMLInputElement>('volume').value = String(settings.volume);
+  speaker.volume = settings.volume;
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
 }
@@ -109,7 +113,7 @@ const speaker = new Speaker({
     const r = await fetch('/api/speak', {
       method: 'POST',
       headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, style: settings.voiceStyle }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Speech failed (${r.status})`);
     return r.blob();
@@ -235,10 +239,13 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     if (!b) return;
     (settings as unknown as Record<string, string>)[seg.dataset.key!] = b.dataset.v!;
     applySettings();
+    if (seg.dataset.key === 'voiceStyle') speaker.stop();
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));
 $<HTMLInputElement>('speak').addEventListener('change', (e) => setSpeak((e.target as HTMLInputElement).checked));
 $('voice').addEventListener('click', () => setSpeak(!settings.speak));
+$<HTMLInputElement>('volume').addEventListener('input', (e) => { settings.volume = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('testVoice').addEventListener('click', () => { speaker.stop(); speaker.say('नमस्ते बच्चों, आज हम कुछ नया सीखेंगे।'); });
 $<HTMLInputElement>('rom').addEventListener('change', (e) => { settings.rom = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLInputElement>('orig').addEventListener('change', (e) => { settings.orig = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
