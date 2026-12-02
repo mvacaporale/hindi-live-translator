@@ -10,6 +10,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   `src/demo.ts` (`?demo` scripted lesson).
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical). It also owns the `Lane` type (`hi` | `en`) that `src/` re-uses.
 - `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too. Voice presets (soft/warm/clear/custom, custom = the user's cloned voice) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
+- `android/`: Kotlin WebView wrapper of the live site (mic grant, autoplay, screen on); `android.yml` builds it, publishes `android-v<run>` releases from `main` and runs an emulator mic check on PRs. Keep web changes working at phone width (~412 px portrait).
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
