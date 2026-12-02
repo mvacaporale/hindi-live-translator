@@ -95,3 +95,6 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .volrow{display:flex;gap:10px;align-items:center}
 .volrow input{flex:1;accent-color:var(--t)}
 .volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+#refresh{position:relative}
+#refresh.update{background:var(--t);color:#fff;border-color:var(--t)}
+#refresh.update::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:#e5484d;border:2px solid var(--bg)}
