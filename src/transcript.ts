@@ -7,7 +7,9 @@
 // Live Translate rarely sends turn ends, so the translator ends a line after a pause, and a
 // long translation is cut at a sentence end so captions don't grow into a wall of text.
 
-export type Lane = 'hi' | 'en';
+import type { Lane } from '../server/liveConfig';
+
+export type { Lane };
 export type Who = 't' | 's'; // teacher (you) or students (class)
 
 export interface Entry {
@@ -35,9 +37,10 @@ export interface TranscriptState {
   nextId: number;
 }
 
-export const MAX_ENTRIES = 30;
+const MAX_ENTRIES = 30;
 export const SPLIT_CHARS = 160;
 
+const LANES: Lane[] = ['hi', 'en'];
 const emptyLane = (): LaneState => ({ input: '', output: '' });
 
 export function initialState(): TranscriptState {
@@ -45,13 +48,10 @@ export function initialState(): TranscriptState {
 }
 
 const other = (l: Lane): Lane => (l === 'hi' ? 'en' : 'hi');
-export const whoForLane = (l: Lane): Who => (l === 'hi' ? 't' : 's');
-
-const DEVANAGARI = /[ऀ-ॿ]/;
-export const isHindiScript = (s: string) => DEVANAGARI.test(s);
+const whoForLane = (l: Lane): Who => (l === 'hi' ? 't' : 's');
 
 // Transcripts arrive as pieces that carry their own spacing, so they are joined as-is.
-export function appendPiece(acc: string, piece: string): string {
+function appendPiece(acc: string, piece: string): string {
   return acc ? acc + piece : piece.trimStart();
 }
 
@@ -60,7 +60,7 @@ const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 // Which language the words are in, judged by script: mostly Devanagari letters means Hindi.
 // Any other script counts as "not Hindi": the recognizer sometimes hears short English replies as
 // Japanese or another language, and those must not become a "Class" line.
-export function scriptLang(s: string): Lane | null {
+function scriptLang(s: string): Lane | null {
   const hi = (s.match(/[\u0900-\u097F]/g) || []).length;
   const otherLetters = (s.match(/\p{L}/gu) || []).length - hi;
   if (!hi && !otherLetters) return null;
@@ -70,7 +70,7 @@ export function scriptLang(s: string): Lane | null {
 // Despite echoTargetLanguage: false, a lane sometimes repeats words already in its target
 // language (Hindi heard by the into-Hindi lane comes back as Hindi). That is not a translation,
 // so it must not claim the line; the other lane's real translation should.
-export function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
+function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
   return scriptLang(lanes[l].input || lanes[other(l)].input) === l;
 }
 
@@ -105,18 +105,17 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
 
 // The line being spoken right now, if any, for the panel to show under the finished ones.
 export function liveEntry(state: TranscriptState): Entry | null {
-  const cands: Lane[] = ['hi', 'en'];
-  const withOutput = cands.find((l) => tidy(state.lanes[l].output) && !isEcho(l, state.lanes));
+  const withOutput = LANES.find((l) => tidy(state.lanes[l].output) && !isEcho(l, state.lanes));
   if (withOutput) {
     const l = state.lanes[withOutput];
     const src = tidy(l.input) || tidy(state.lanes[other(withOutput)].input);
     return { id: -1, who: whoForLane(withOutput), src, tr: tidy(l.output), live: true };
   }
-  const longest = cands
+  const longest = LANES
     .map((l) => tidy(state.lanes[l].input))
     .sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  return { id: -1, who: isHindiScript(longest) ? 's' : 't', src: longest, tr: '', live: true };
+  return { id: -1, who: /[\u0900-\u097F]/.test(longest) ? 's' : 't', src: longest, tr: '', live: true };
 }
 
 export function visibleEntries(state: TranscriptState): Entry[] {

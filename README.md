@@ -83,7 +83,8 @@ npm run build          # typecheck + production build
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
 `GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for spoken Hindi also `ELEVENLABS_API_KEY`
-and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`). CI (`.github/workflows/ci.yml`) runs the
+and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`)
+and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
 
 ## Cost

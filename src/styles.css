@@ -23,6 +23,18 @@ svg .fill{fill:currentColor;stroke:none}
 .sizes button[aria-pressed=true]{background:var(--t);color:#fff}
 .icon{flex:none;display:grid;place-items:center;min-width:32px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;cursor:pointer}
 .icon svg{width:18px;height:18px}
+/* Speaker button: lit while the voice is on, pulsing while it speaks. */
+#voice .waves{display:none}
+#voice[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
+#voice[aria-pressed=true] .waves{display:inline}
+#voice[aria-pressed=true] .mute{display:none}
+.app.speaking #voice{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.app.speaking #voice{animation:none}}
+/* Refresh button: blue with a red dot when a new version is out. */
+#refresh{position:relative}
+#refresh.update{background:var(--t);color:#fff;border-color:var(--t)}
+#refresh.update::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:#e5484d;border:2px solid var(--bg)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--t);outline-offset:1px}
 
 .srcs{display:flex;gap:8px;align-items:center}
@@ -54,6 +66,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 /* Bottom captions: a wide, short window. Controls on the left, the last two lines on the right. */
 .app[data-layout=bottom]{display:grid;grid-template-columns:minmax(200px,26%) 1fr}
 .app[data-layout=bottom] .ph{border-bottom:0;border-right:1px solid var(--line);justify-content:center}
+.app[data-layout=bottom] .ptop{flex-wrap:wrap}
+.app[data-layout=bottom] .status{flex-basis:100%}
 .app[data-layout=bottom] .srcs{flex-wrap:wrap}
 .app[data-layout=bottom] .feed{gap:6px;padding:10px 20px}
 .app[data-layout=bottom] .e:not(:nth-last-child(-n+2)),.app[data-layout=card] .e:not(:last-child){display:none}
@@ -61,7 +75,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .app[data-layout=bottom] .e:not(:last-child) .tr{font-size:calc(var(--fs)*.7)}
 /* Card: a small window that shows only the latest line. */
 .app[data-layout=card] .srcs{display:none}
-.app[data-layout=card][data-mic=ptt] .ptt{display:block}
 
 .start,.settings{position:absolute;inset:0;background:var(--bg);padding:24px 20px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;z-index:2}
 .start{justify-content:center}
@@ -79,22 +92,10 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--tname);font-weight:700;box-shadow:0 1px 2px #0002}
 .chk{display:flex;gap:8px;align-items:center;cursor:pointer}
 .chk input{width:18px;height:18px;accent-color:var(--t)}
+.volrow{display:flex;gap:10px;align-items:center}
+.volrow input{flex:1;accent-color:var(--t)}
+.volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
 .actions button:not(.go){padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer}
 .actions .go{margin-left:auto}
 [hidden]{display:none!important}
-.app[data-layout=bottom] .ptop{flex-wrap:wrap}
-.app[data-layout=bottom] .status{flex-basis:100%}
-#voice .waves{display:none}
-#voice[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
-#voice[aria-pressed=true] .waves{display:inline}
-#voice[aria-pressed=true] .mute{display:none}
-.app.speaking #voice{animation:pulse 1s infinite alternate}
-@keyframes pulse{to{opacity:.55}}
-@media(prefers-reduced-motion:reduce){.app.speaking #voice{animation:none}}
-.volrow{display:flex;gap:10px;align-items:center}
-.volrow input{flex:1;accent-color:var(--t)}
-.volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
-#refresh{position:relative}
-#refresh.update{background:var(--t);color:#fff;border-color:var(--t)}
-#refresh.update::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:#e5484d;border:2px solid var(--bg)}

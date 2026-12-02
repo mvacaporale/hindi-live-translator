@@ -11,8 +11,8 @@ export interface SpeakEnv extends TokenEnv {
 // A premade voice every ElevenLabs account has; set ELEVENLABS_VOICE_ID for a Hindi-native voice.
 export const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM';
 // Flash v2.5 is ElevenLabs' low-latency multilingual model and takes language_code "hi".
-export const DEFAULT_MODEL = 'eleven_flash_v2_5';
-export const MAX_CHARS = 600;
+const DEFAULT_MODEL = 'eleven_flash_v2_5';
+const MAX_CHARS = 600;
 
 // Voice styles the panel offers. Kids asked for a softer voice, so "soft" is the default: a gentle
 // voice, steadier delivery (higher stability, no added style) and slightly slower speech.
@@ -25,7 +25,7 @@ export const VOICE_STYLES = {
   clear: { voice: '', settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 } },
 } as const;
 export type VoiceStyle = keyof typeof VOICE_STYLES;
-export const isVoiceStyle = (v: unknown): v is VoiceStyle => typeof v === 'string' && v in VOICE_STYLES;
+const isVoiceStyle = (v: unknown): v is VoiceStyle => typeof v === 'string' && v in VOICE_STYLES;
 
 export type SpeakResult =
   | { status: 200; audio: ReadableStream<Uint8Array> } // streamed as ElevenLabs makes it

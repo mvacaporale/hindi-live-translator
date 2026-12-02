@@ -3,8 +3,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { MODEL, isLane, liveConfig, type Lane } from './liveConfig.js';
 
-export { MODEL };
-
 export interface TokenEnv {
   GEMINI_API_KEY?: string;
   APP_PASSCODE?: string;

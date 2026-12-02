@@ -8,14 +8,14 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
   the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
-- `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical).
+- `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical). It also owns the `Lane` type (`hi` | `en`) that `src/` re-uses.
 - `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too. Voice presets (soft/warm/clear/custom, custom = the user's cloned voice) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
 ```bash
 npm install
-npm test
+npm test      # vitest: transcript, romanizer, token and speak endpoints, speaker (fake audio element)
 npm run build
 npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```
@@ -25,4 +25,5 @@ npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 - Defaults in `src/main.ts` `DEFAULTS` are Michaelangelo's picks (side panel, M, light, always
   listening, romanized on, original on). Text size must stay a one-tap control in the top bar.
 - UI changes: check `/?demo` in a headless browser at side (420×760), bottom (1280×250) and card sizes.
+- Export only what another file or a test imports.
 - Deploy = merge to `main` (Vercel Git-connected). Keep README.md current.
