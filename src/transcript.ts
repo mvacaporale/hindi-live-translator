@@ -58,11 +58,13 @@ export function appendPiece(acc: string, piece: string): string {
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 // Which language the words are in, judged by script: mostly Devanagari letters means Hindi.
+// Any other script counts as "not Hindi": the recognizer sometimes hears short English replies as
+// Japanese or another language, and those must not become a "Class" line.
 export function scriptLang(s: string): Lane | null {
   const hi = (s.match(/[\u0900-\u097F]/g) || []).length;
-  const latin = (s.match(/[A-Za-z]/g) || []).length;
-  if (!hi && !latin) return null;
-  return hi >= latin ? 'hi' : 'en';
+  const otherLetters = (s.match(/\p{L}/gu) || []).length - hi;
+  if (!hi && !otherLetters) return null;
+  return hi >= otherLetters ? 'hi' : 'en';
 }
 
 // Despite echoTargetLanguage: false, a lane sometimes repeats words already in its target

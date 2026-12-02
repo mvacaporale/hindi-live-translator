@@ -24,10 +24,10 @@ export const SILENCE_MS = 1100;
 export const QUICK_SILENCE_MS = 600;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
-// Collects 50 ms of mic audio, converts it to 16-bit PCM and reports the level.
+// Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
 const WORKLET = `
 class Pcm extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Int16Array(800); this.n = 0; this.sq = 0; }
+  constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
@@ -37,7 +37,7 @@ class Pcm extends AudioWorkletProcessor {
       this.buf[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff;
       if (this.n === this.buf.length) {
         this.port.postMessage({ pcm: this.buf.buffer, rms: Math.sqrt(this.sq / this.n) }, [this.buf.buffer]);
-        this.buf = new Int16Array(800); this.n = 0; this.sq = 0;
+        this.buf = new Int16Array(1600); this.n = 0; this.sq = 0;
       }
     }
     return true;
