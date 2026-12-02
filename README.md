@@ -29,6 +29,16 @@ underneath.
 - Sessions that drop (or get a `goAway`) reconnect on their own with a fresh token; after 5 drops
   in a minute the panel stops and shows the error.
 
+- **Echoes are ignored.** Even with `echoTargetLanguage` off, a lane sometimes repeats words that
+  are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
+  caption logic judges the source language by script and drops a lane's output when it matches the
+  lane's own target, so the other lane's real translation claims the line.
+- **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
+  translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
+  (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
+  `language_code: "hi"`). The mic stops sending audio while it speaks so the panel doesn't
+  translate its own voice. Off by default; it never reads out lines from before you turned it on.
+
 ## Using it in class
 
 1. Open the site in Chrome on the laptop you cast from, enter the passcode once (it is remembered),
@@ -59,7 +69,9 @@ npm run build          # typecheck + production build
 
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
-`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`. CI (`.github/workflows/ci.yml`) runs the
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for spoken Hindi also `ELEVENLABS_API_KEY`
+and optionally `ELEVENLABS_VOICE_ID` (defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`; pick a
+Hindi-native voice from the ElevenLabs voice library for better pronunciation). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
 
 ## Cost

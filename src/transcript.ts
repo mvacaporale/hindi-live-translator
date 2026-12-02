@@ -57,6 +57,21 @@ export function appendPiece(acc: string, piece: string): string {
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+// Which language the words are in, judged by script: mostly Devanagari letters means Hindi.
+export function scriptLang(s: string): Lane | null {
+  const hi = (s.match(/[\u0900-\u097F]/g) || []).length;
+  const latin = (s.match(/[A-Za-z]/g) || []).length;
+  if (!hi && !latin) return null;
+  return hi >= latin ? 'hi' : 'en';
+}
+
+// Despite echoTargetLanguage: false, a lane sometimes repeats words already in its target
+// language (Hindi heard by the into-Hindi lane comes back as Hindi). That is not a translation,
+// so it must not claim the line; the other lane's real translation should.
+export function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
+  return scriptLang(lanes[l].input || lanes[other(l)].input) === l;
+}
+
 export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptState {
   if (ev.type === 'clear') return initialState();
   const lanes = { hi: { ...state.lanes.hi }, en: { ...state.lanes.en } };
@@ -75,10 +90,13 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
     lane.input = appendPiece(lane.input, ev.text);
   } else if (ev.type === 'output') {
     lane.output = appendPiece(lane.output, ev.text);
-    if (lane.output.length >= SPLIT_CHARS && /[.?!।]\s*$/.test(lane.output)) finish(ev.lane);
+    if (lane.output.length >= SPLIT_CHARS && /[.?!।]\s*$/.test(lane.output)) {
+      if (isEcho(ev.lane, lanes)) lanes[ev.lane] = emptyLane();
+      else finish(ev.lane);
+    }
   } else if (ev.type === 'turn') {
-    if (tidy(lane.output)) finish(ev.lane);
-    else lanes[ev.lane] = { ...emptyLane() };
+    if (tidy(lane.output) && !isEcho(ev.lane, lanes)) finish(ev.lane);
+    else lanes[ev.lane] = emptyLane();
   }
   return { entries, lanes, nextId };
 }
@@ -86,7 +104,7 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
 // The line being spoken right now, if any, for the panel to show under the finished ones.
 export function liveEntry(state: TranscriptState): Entry | null {
   const cands: Lane[] = ['hi', 'en'];
-  const withOutput = cands.find((l) => tidy(state.lanes[l].output));
+  const withOutput = cands.find((l) => tidy(state.lanes[l].output) && !isEcho(l, state.lanes));
   if (withOutput) {
     const l = state.lanes[withOutput];
     const src = tidy(l.input) || tidy(state.lanes[other(withOutput)].input);

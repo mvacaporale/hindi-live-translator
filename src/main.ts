@@ -2,6 +2,7 @@ import './styles.css';
 import { startDemo } from './demo';
 import { romanize } from './romanize';
 import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
+import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 
 // ---- settings (defaults are the picks from the mockup) ----
@@ -11,10 +12,11 @@ interface Settings {
   theme: 'light' | 'dark';
   mic: 'auto' | 'ptt';
   rom: boolean;
+  speak: boolean; // read Hindi translations aloud (ElevenLabs)
   orig: boolean;
   device: string;
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '' };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -40,6 +42,8 @@ function applySettings() {
     seg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === settings[k])));
   });
   $<HTMLInputElement>('rom').checked = settings.rom;
+  $<HTMLInputElement>('speak').checked = settings.speak;
+  $('voice').setAttribute('aria-pressed', String(settings.speak));
   $<HTMLInputElement>('orig').checked = settings.orig;
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
@@ -50,6 +54,7 @@ let state = initialState();
 let frame = 0;
 function emit(ev: TranscriptEvent) {
   state = reduce(state, ev);
+  speakNew();
   if (!frame) frame = requestAnimationFrame(render);
 }
 
@@ -95,6 +100,39 @@ function render() {
   const live = list.find((e) => e.live);
   $('pt').classList.toggle('on', live?.who === 't');
   $('ps').classList.toggle('on', live?.who === 's');
+}
+
+// ---- speaking Hindi aloud ----
+let spokenUpTo = 0; // id of the last entry already spoken (or skipped)
+const speaker = new Speaker({
+  async fetchAudio(text) {
+    const r = await fetch('/api/speak', {
+      method: 'POST',
+      headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Speech failed (${r.status})`);
+    return r.blob();
+  },
+  onSpeaking(on) {
+    translator.hold(on);
+    app.classList.toggle('speaking', on);
+  },
+  onError(msg) { alertInline(`Voice off: ${msg}`); settings.speak = false; applySettings(); },
+});
+function speakNew() {
+  const last = state.entries[state.entries.length - 1];
+  if (!last || last.id <= spokenUpTo) return;
+  for (const e of state.entries) {
+    if (e.id > spokenUpTo && e.who === 't' && settings.speak) speaker.say(e.tr);
+  }
+  spokenUpTo = last.id;
+}
+function setSpeak(on: boolean) {
+  settings.speak = on;
+  spokenUpTo = state.entries[state.entries.length - 1]?.id ?? 0; // never read out the backlog
+  if (!on) speaker.stop();
+  applySettings();
 }
 
 // ---- status ----
@@ -199,6 +237,8 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     applySettings();
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));
+$<HTMLInputElement>('speak').addEventListener('change', (e) => setSpeak((e.target as HTMLInputElement).checked));
+$('voice').addEventListener('click', () => setSpeak(!settings.speak));
 $<HTMLInputElement>('rom').addEventListener('change', (e) => { settings.rom = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLInputElement>('orig').addEventListener('change', (e) => { settings.orig = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
