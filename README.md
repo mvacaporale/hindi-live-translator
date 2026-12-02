@@ -49,6 +49,7 @@ npm run build          # typecheck + production build
 
 ## Deploy
 
+Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
 `GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`. CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
