@@ -2,12 +2,18 @@
 // While it speaks, the translator stops listening so the panel doesn't translate its own voice.
 // Audio is played as it streams in (MediaSource), and the next line's audio is requested while
 // the current one plays, so speech starts sooner without changing what is said.
+//
+// Because the mic is held while a line is spoken, a line that never finishes would freeze the
+// whole panel. So every wait here has a way out: audio that doesn't arrive or stops advancing for
+// STALL_MS is given up on and reported through onError.
 
 export interface SpeakerHooks {
   fetchAudio(text: string): Promise<Response>;
   onSpeaking(on: boolean): void;
   onError(msg: string): void;
 }
+
+export const STALL_MS = 8000;
 
 const canStream = () => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg');
 
@@ -16,6 +22,7 @@ export class Speaker {
   private busy = false;
   private audio = new Audio();
   private gen = 0; // bumps on stop() so stale playback ends quietly
+  private cancel?: () => void; // ends the line being played
 
   constructor(private hooks: SpeakerHooks) {}
 
@@ -33,6 +40,7 @@ export class Speaker {
     this.queue = [];
     this.audio.pause();
     this.audio.removeAttribute('src');
+    this.cancel?.();
   }
 
   private async next() {
@@ -45,53 +53,87 @@ export class Speaker {
     this.busy = true;
     this.hooks.onSpeaking(true);
     const gen = this.gen;
-    let url = '';
     try {
-      const res = await p;
-      if (gen !== this.gen) return void this.next();
-      url = canStream() && res.body ? await this.streamInto(res.body) : URL.createObjectURL(await res.blob());
-      if (this.audio.src !== url) { this.audio.src = url; await this.audio.play(); }
-      await new Promise<void>((done) => {
-        this.audio.onended = this.audio.onpause = this.audio.onerror = () => done();
+      const res = await new Promise<Response>((done, fail) => {
+        const timer = setTimeout(() => fail(new Error('Speech took too long to start')), STALL_MS);
+        p.then(done, fail).finally(() => clearTimeout(timer));
       });
+      if (gen === this.gen) await this.play(res, gen);
     } catch (e) {
       if (gen === this.gen) {
         this.queue = [];
         this.hooks.onError((e as Error).message);
       }
     }
-    if (url) URL.revokeObjectURL(url);
     void this.next();
   }
 
-  // Starts playback as soon as the first chunk arrives; keeps appending the rest in the background.
-  private async streamInto(body: ReadableStream<Uint8Array>): Promise<string> {
-    const ms = new MediaSource();
-    const url = URL.createObjectURL(ms);
-    this.audio.src = url;
-    await new Promise((r) => ms.addEventListener('sourceopen', r, { once: true }));
+  // Resolves when the line has been spoken or stopped; rejects when playback fails or stalls.
+  private async play(res: Response, gen: number) {
+    const a = this.audio;
+    let url = '';
+    let watchdog: ReturnType<typeof setInterval> | undefined;
+    try {
+      await new Promise<void>((done, fail) => {
+        this.cancel = done;
+        a.onended = a.onpause = () => done();
+        a.onerror = () => fail(new Error('Audio playback failed'));
+        let at = -1, since = Date.now();
+        watchdog = setInterval(() => {
+          if (a.currentTime !== at) { at = a.currentTime; since = Date.now(); }
+          else if (Date.now() - since >= STALL_MS) fail(new Error('Speech stalled'));
+        }, 500);
+        const start = () => { a.play().catch(fail); };
+        if (canStream() && res.body) {
+          const ms = new MediaSource();
+          a.src = url = URL.createObjectURL(ms);
+          ms.addEventListener('sourceopen', () => {
+            this.pump(res.body!, ms, () => gen === this.gen).catch(fail);
+          }, { once: true });
+          start(); // resolves once enough audio has arrived; the pump is already feeding it
+        } else {
+          res.blob().then((blob) => {
+            if (gen !== this.gen) return;
+            a.src = url = URL.createObjectURL(blob);
+            start();
+          }, fail);
+        }
+      });
+    } finally {
+      clearInterval(watchdog);
+      this.cancel = undefined;
+      a.onended = a.onpause = a.onerror = null;
+      if (gen === this.gen) { a.pause(); a.removeAttribute('src'); }
+      if (url) URL.revokeObjectURL(url);
+    }
+  }
+
+  // Feeds the response into the MediaSource as it arrives, then marks the end so `ended` fires.
+  private async pump(body: ReadableStream<Uint8Array>, ms: MediaSource, alive: () => boolean) {
     const sb = ms.addSourceBuffer('audio/mpeg');
     const reader = body.getReader();
     const append = (chunk: Uint8Array) => new Promise<void>((done, fail) => {
-      sb.addEventListener('updateend', () => done(), { once: true });
-      sb.addEventListener('error', () => fail(new Error('Audio stream failed')), { once: true });
+      const off = () => { sb.removeEventListener('updateend', ok); sb.removeEventListener('error', bad); };
+      const ok = () => { off(); done(); };
+      const bad = () => { off(); fail(new Error('Audio stream failed')); };
+      sb.addEventListener('updateend', ok);
+      sb.addEventListener('error', bad);
       sb.appendBuffer(chunk as BufferSource);
     });
-    const first = await reader.read();
-    if (first.done) { ms.endOfStream(); throw new Error('No audio received'); }
-    await append(first.value);
-    await this.audio.play();
-    void (async () => {
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (ms.readyState !== 'open') return void reader.cancel();
-          await append(value);
-        }
-        if (ms.readyState === 'open') ms.endOfStream();
-      } catch { /* stopped mid-stream */ }
-    })();
-    return url;
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!alive() || ms.readyState !== 'open') return void reader.cancel().catch(() => {});
+        if (value.length) { await append(value); bytes += value.length; }
+      }
+    } catch (e) {
+      if (!alive()) return;
+      if (!bytes) throw e; // nothing to play; otherwise play out what did arrive
+    }
+    if (!alive()) return;
+    if (!bytes) throw new Error('No audio received');
+    if (ms.readyState === 'open') ms.endOfStream();
   }
 }
