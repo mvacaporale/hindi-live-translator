@@ -33,6 +33,9 @@ underneath.
   are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
   caption logic judges the source language by script and drops a lane's output when it matches the
   lane's own target, so the other lane's real translation claims the line.
+- **Updates.** The ↻ button in the top bar reloads the app (and the Mac app) to pick up a new
+  deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
+  is out, the button turns blue with a red dot.
 - **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with

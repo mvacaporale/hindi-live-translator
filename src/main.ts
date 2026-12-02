@@ -225,6 +225,22 @@ async function popOut() {
   $('popout').hidden = true;
   pip.addEventListener('pagehide', () => { document.body.append(app); $('popout').hidden = false; });
 }
+// ---- updates: a new deploy changes the hashed script name in index.html ----
+const myScript = document.querySelector<HTMLScriptElement>('script[src*="/assets/"]')?.getAttribute('src');
+async function checkForUpdate() {
+  if (!myScript) return; // dev server
+  try {
+    const html = await (await fetch('/', { cache: 'no-store' })).text();
+    const live = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+    const ready = !!live && live !== myScript;
+    $('refresh').classList.toggle('update', ready);
+    $('refresh').title = ready ? 'A new version is ready: click to reload' : 'Reload to get the latest version';
+  } catch { /* offline */ }
+}
+setInterval(checkForUpdate, 5 * 60_000);
+window.addEventListener('focus', () => { void checkForUpdate(); });
+void checkForUpdate();
+
 function alertInline(msg: string) {
   $('status').textContent = msg;
   setTimeout(() => setStatus((app.dataset.status as Status) || 'idle'), 3000);
@@ -260,6 +276,7 @@ $('forget').addEventListener('click', () => { setPass(''); $('forget').textConte
 $('pause').addEventListener('click', togglePause);
 $('popout').addEventListener('click', () => { popOut().catch((e) => alertInline(e.message)); });
 $('go').addEventListener('click', go);
+$('refresh').addEventListener('click', () => location.reload());
 $<HTMLInputElement>('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 const ptt = $('ptt');
 ptt.addEventListener('pointerdown', () => talk(true));
