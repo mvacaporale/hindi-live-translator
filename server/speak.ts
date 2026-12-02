@@ -28,7 +28,7 @@ export type VoiceStyle = keyof typeof VOICE_STYLES;
 export const isVoiceStyle = (v: unknown): v is VoiceStyle => typeof v === 'string' && v in VOICE_STYLES;
 
 export type SpeakResult =
-  | { status: 200; audio: ArrayBuffer }
+  | { status: 200; audio: ReadableStream<Uint8Array> } // streamed as ElevenLabs makes it
   | { status: number; error: string };
 
 export async function handleSpeakRequest(
@@ -47,7 +47,7 @@ export async function handleSpeakRequest(
   const preset = VOICE_STYLES[isVoiceStyle(style) ? style : 'soft'];
   // "clear" is the configured voice (ELEVENLABS_VOICE_ID) or the original default.
   const fallback = env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE;
-  const call = (voice: string) => fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+  const call = (voice: string) => fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=mp3_44100_64`, {
     method: 'POST',
     headers: { 'xi-api-key': env.ELEVENLABS_API_KEY!, 'content-type': 'application/json', accept: 'audio/mpeg' },
     body: JSON.stringify({
@@ -68,5 +68,6 @@ export async function handleSpeakRequest(
     const detail = (await r.text().catch(() => '')).slice(0, 300);
     return { status: 502, error: `ElevenLabs ${r.status}: ${detail}` };
   }
-  return { status: 200, audio: await r.arrayBuffer() };
+  if (!r.body) return { status: 502, error: 'ElevenLabs sent no audio.' };
+  return { status: 200, audio: r.body };
 }

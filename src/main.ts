@@ -116,7 +116,7 @@ const speaker = new Speaker({
       body: JSON.stringify({ text, style: settings.voiceStyle }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Speech failed (${r.status})`);
-    return r.blob();
+    return r;
   },
   onSpeaking(on) {
     translator.hold(on);

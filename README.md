@@ -40,7 +40,9 @@ underneath.
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
   `language_code: "hi"`). The mic stops sending audio while it speaks so the panel doesn't
-  translate its own voice. Off by default; it never reads out lines from before you turned it on.
+  translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
+  as the first chunk arrives (MediaSource), and the next line's audio is requested while the current
+  one plays. Off by default; it never reads out lines from before you turned it on.
   Settings has a **Voice** choice (`VOICE_STYLES` in `server/speak.ts`): **Soft** (default; calm
   female voice, high stability, slightly slower, no speaker boost), **Warm** (calm voice, a bit
   faster), **Custom** (the cloned voice `iqMokyb1H60iIJ0NoSfi`, an ElevenLabs Instant Voice Clone) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
