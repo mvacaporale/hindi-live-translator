@@ -63,10 +63,15 @@ underneath.
 1. Open the site in Chrome on the laptop you cast from, enter the passcode once (it is remembered),
    and press **Start listening**. Allow the mic.
 2. Put the window beside your slides, or press the **pop-out** button: it opens a small window that
-   stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast.
-3. **S / M / L** in the top bar changes the text size at any time. **Pause** (or the `P` key) stops
-   listening. The gear has layout (side panel, bottom captions, card), light/dark, push-to-talk
-   (hold Space or the on-screen button), romanized Hindi, showing the original, and mic choice.
+   stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
+   button is hidden where pop-out isn't supported (phones, the Android app).
+3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker,
+   pause/play (or the `P` key), refresh and the gear. The dot's ring and the bar under the
+   "You" chip follow the mic level. Settings is grouped into **Display** (layout, top bar, light/dark,
+   romanized Hindi, showing the original), **Listening** (always listening or push-to-talk, mic
+   choice) and **Voice** (its options appear once spoken Hindi is on). **Top bar: Compact** keeps
+   the You / Class chips that light up for whoever is talking; **Minimal** drops them and the status
+   says "You speaking" or "Class speaking" instead.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
