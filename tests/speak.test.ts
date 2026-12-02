@@ -51,6 +51,12 @@ describe('speak endpoint', () => {
     expect(r).toEqual({ status: 502, error: 'ElevenLabs 429: quota exceeded' });
   });
 
+  it('"satyam" uses Satyam\'s voice', async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(new Response(audio, { status: 200 })));
+    await handleSpeakRequest('chai', 'हाँ', env, f, 'satyam');
+    expect(f.mock.calls[0][0]).toContain('/m7eAJqWZ5ELoA8qyQxVw/');
+  });
+
   it('"custom" uses the cloned voice', async () => {
     const f = vi.fn().mockImplementation(() => Promise.resolve(new Response(audio, { status: 200 })));
     await handleSpeakRequest('chai', 'हाँ', env, f, 'custom');

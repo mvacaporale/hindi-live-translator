@@ -48,7 +48,7 @@ underneath.
   before you turned it on.
   Settings has a **Voice** choice (`VOICE_STYLES` in `server/speak.ts`): **Soft** (default; calm
   female voice, high stability, slightly slower, no speaker boost), **Warm** (calm voice, a bit
-  faster), **Custom** (the cloned voice `iqMokyb1H60iIJ0NoSfi`, an ElevenLabs Instant Voice Clone) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
+  faster), **Custom** (the cloned voice `iqMokyb1H60iIJ0NoSfi`, an ElevenLabs Instant Voice Clone), **Satyam** (a friend's voice, `m7eAJqWZ5ELoA8qyQxVw`) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
   volume slider and a **Test voice** button. A preset voice your account can't use falls back to the
   default voice with the same gentle settings.
 
