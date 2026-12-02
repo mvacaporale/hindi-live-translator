@@ -8,7 +8,6 @@ import { Translator, type Status } from './translator';
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
   layout: 'side' | 'bottom' | 'card';
-  bar: 'compact' | 'minimal'; // top bar style; Minimal drops the You/Class chips
   size: 's' | 'm' | 'l';
   theme: 'light' | 'dark';
   mic: 'auto' | 'ptt';
@@ -19,7 +18,7 @@ interface Settings {
   orig: boolean;
   device: string;
 }
-const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -36,7 +35,7 @@ const app = $('app'), feed = $('feed');
 const demo = new URLSearchParams(location.search).has('demo');
 
 function applySettings() {
-  Object.assign(app.dataset, { layout: settings.layout, bar: settings.bar, size: settings.size, theme: settings.theme, mic: settings.mic });
+  Object.assign(app.dataset, { layout: settings.layout, size: settings.size, theme: settings.theme, mic: settings.mic });
   app.classList.toggle('rom-on', settings.rom);
   app.classList.toggle('orig-on', settings.orig);
   $('sizeLetter').textContent = settings.size.toUpperCase();
@@ -104,8 +103,6 @@ function render() {
   }
   if (atBottom) feed.scrollTop = feed.scrollHeight;
   const live = list.find((e) => e.live);
-  $('pt').classList.toggle('on', live?.who === 't');
-  $('ps').classList.toggle('on', live?.who === 's');
   app.dataset.live = live?.who ?? '';
   showStatus();
 }
@@ -152,8 +149,7 @@ let note = ''; // a short message that briefly replaces the status
 function showStatus() {
   const s = (app.dataset.status as Status) || 'idle';
   const who = app.dataset.live === 't' ? 'You' : app.dataset.live === 's' ? 'Class' : '';
-  // The Minimal bar has no You/Class chips, so the status says who is talking.
-  $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `${who} speaking` : LABEL[s]);
+  $('status').textContent = note || (s === 'listening' && who ? `${who} speaking` : LABEL[s]);
 }
 function setStatus(s: Status, detail?: string) {
   app.dataset.status = s;
@@ -270,7 +266,6 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     if (!b) return;
     (settings as unknown as Record<string, string>)[seg.dataset.key!] = b.dataset.v!;
     applySettings();
-    showStatus();
     if (seg.dataset.key === 'voiceStyle') speaker.stop();
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));
