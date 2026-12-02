@@ -3,7 +3,7 @@ import { startDemo } from './demo';
 import { romanize } from './romanize';
 import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
 import { Speaker } from './speaker';
-import { Translator, type Status } from './translator';
+import { QUICK_SILENCE_MS, SILENCE_MS, Translator, type Status } from './translator';
 
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
@@ -15,10 +15,11 @@ interface Settings {
   speak: boolean; // read Hindi translations aloud (ElevenLabs)
   voiceStyle: 'soft' | 'warm' | 'clear' | 'custom'; // presets in server/speak.ts
   volume: number;
+  pace: 'quick' | 'normal'; // pause that ends a caption line
   orig: boolean;
   device: string;
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, pace: 'quick' };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -49,6 +50,7 @@ function applySettings() {
   $<HTMLInputElement>('orig').checked = settings.orig;
   $<HTMLInputElement>('volume').value = String(settings.volume);
   speaker.volume = settings.volume;
+  translator.silenceMs = settings.pace === 'quick' ? QUICK_SILENCE_MS : SILENCE_MS;
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
 }
