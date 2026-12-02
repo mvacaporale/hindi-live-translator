@@ -51,6 +51,32 @@ describe('transcript', () => {
     expect(liveEntry(s)).toMatchObject({ who: 's', tr: 'Next' });
   });
 
+  it('ignores the into-Hindi lane echoing Hindi and lets the English translation claim the line', () => {
+    let s = run([
+      { type: 'input', lane: 'hi', text: 'हाँ अच्छा है?' },
+      { type: 'input', lane: 'en', text: 'हाँ अच्छा है?' },
+      { type: 'output', lane: 'hi', text: 'हाँ अच्छा है?' }, // echo
+    ]);
+    expect(liveEntry(s)).toMatchObject({ who: 's', tr: '' }); // the echo is not shown as a translation
+    s = reduce(s, { type: 'turn', lane: 'hi' });
+    expect(s.entries).toEqual([]);
+    s = reduce(s, { type: 'output', lane: 'en', text: 'Yes, is it good?' });
+    s = reduce(s, { type: 'turn', lane: 'en' });
+    expect(s.entries).toEqual([{ id: 1, who: 's', src: 'हाँ अच्छा है?', tr: 'Yes, is it good?', live: false }]);
+  });
+
+  it('ignores the into-English lane echoing English', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'Hello class' },
+      { type: 'output', lane: 'en', text: 'Hello class' },
+      { type: 'turn', lane: 'en' },
+      { type: 'input', lane: 'hi', text: 'Hello class' },
+      { type: 'output', lane: 'hi', text: 'नमस्ते कक्षा' },
+      { type: 'turn', lane: 'hi' },
+    ]);
+    expect(s.entries).toEqual([{ id: 1, who: 't', src: 'Hello class', tr: 'नमस्ते कक्षा', live: false }]);
+  });
+
   it('shows the live line with its partial translation', () => {
     const s = run([
       { type: 'input', lane: 'hi', text: 'Jupiter is' },

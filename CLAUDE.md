@@ -9,6 +9,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
   the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical).
+- `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
@@ -20,7 +21,7 @@ npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```
 
 ## Conventions
-- Never put the Gemini key in client code; the browser only gets ephemeral tokens.
+- Never put the Gemini or ElevenLabs key in client code; the browser only gets ephemeral tokens and audio.
 - Defaults in `src/main.ts` `DEFAULTS` are Michaelangelo's picks (side panel, M, light, always
   listening, romanized on, original on). Text size must stay a one-tap control in the top bar.
 - UI changes: check `/?demo` in a headless browser at side (420×760), bottom (1280×250) and card sizes.

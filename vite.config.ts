@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import { handleTokenRequest } from './server/token.ts';
+import { handleSpeakRequest } from './server/speak.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -16,6 +17,22 @@ export default defineConfig(({ mode }) => {
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/speak', async (req, res) => {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            const pass = req.headers['x-passcode'];
+            let text: unknown;
+            try { text = JSON.parse(raw).text; } catch { text = undefined; }
+            const r = await handleSpeakRequest(typeof pass === 'string' ? pass : null, text, env);
+            res.statusCode = r.status;
+            if ('audio' in r) {
+              res.setHeader('content-type', 'audio/mpeg');
+              res.end(Buffer.from(r.audio));
+            } else {
+              res.setHeader('content-type', 'application/json');
+              res.end(JSON.stringify({ error: r.error }));
+            }
           });
         },
       },

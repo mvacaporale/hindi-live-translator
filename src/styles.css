@@ -85,3 +85,10 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 [hidden]{display:none!important}
 .app[data-layout=bottom] .ptop{flex-wrap:wrap}
 .app[data-layout=bottom] .status{flex-basis:100%}
+#voice .waves{display:none}
+#voice[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
+#voice[aria-pressed=true] .waves{display:inline}
+#voice[aria-pressed=true] .mute{display:none}
+.app.speaking #voice{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.app.speaking #voice{animation:none}}

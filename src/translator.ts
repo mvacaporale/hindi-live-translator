@@ -57,6 +57,7 @@ export class Translator {
   private sessions: Partial<Record<Lane, Session>> = {};
   private stopped = true;
   private paused = false;
+  private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
 
@@ -90,6 +91,13 @@ export class Translator {
     }
   }
 
+  // Stop sending audio while the panel speaks; Gemini still finishes what it already heard.
+  hold(on: boolean) {
+    if (on === this.held) return;
+    this.held = on;
+    if (on) for (const s of Object.values(this.sessions)) s?.sendRealtimeInput({ audioStreamEnd: true });
+  }
+
   setPaused(p: boolean) {
     if (this.stopped || p === this.paused) return;
     this.paused = p;
@@ -114,7 +122,7 @@ export class Translator {
   }
 
   private onAudio(pcm: ArrayBuffer, rms: number) {
-    if (this.paused) { this.hooks.onLevel(0); return; }
+    if (this.paused || this.held) { this.hooks.onLevel(0); return; }
     this.hooks.onLevel(rms);
     const data = toBase64(pcm);
     for (const s of Object.values(this.sessions)) {
