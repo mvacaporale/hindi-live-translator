@@ -103,7 +103,7 @@
       <h3>Usage log</h3>
       <div class="group">
         <label class="chk"><span>Save a usage log<small>Captions, timings and errors (never audio) go to your private database, to improve accuracy. Tap a caption to mark it wrong.</small></span><input type="checkbox" id="log"></label>
-        <div class="row"><button type="button" id="usageDl">Download last 30 days</button><small class="usageinfo" id="usageInfo"></small></div>
+        <div class="row"><div class="usagebtns"><button type="button" id="usageDl">Download last 30 days</button><button type="button" id="usageCopy">Copy log</button></div><small class="usageinfo" id="usageInfo"></small><textarea id="usageText" readonly hidden rows="4" aria-label="Usage log"></textarea></div>
       </div>
 
       <div class="actions">
