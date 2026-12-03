@@ -115,3 +115,18 @@ describe('demo script through the transcript', () => {
     expect(liveEntry(s)).toBeNull();
   });
 });
+
+describe('typed lines', () => {
+  it('adds a finished "You" line that does not disturb what the mic is hearing', async () => {
+    const { initialState, reduce, visibleEntries } = await import('../src/transcript');
+    let s = initialState();
+    s = reduce(s, { type: 'input', lane: 'hi', text: 'Good morning' });
+    s = reduce(s, { type: 'typed', src: ' Open your books ', tr: 'अपनी किताबें खोलो' });
+    expect(s.entries).toEqual([{ id: 1, who: 't', src: 'Open your books', tr: 'अपनी किताबें खोलो', live: false, typed: true }]);
+    expect(s.lanes.hi.input).toBe('Good morning');
+    expect(visibleEntries(s).map((e) => e.live)).toEqual([false, true]);
+    s = reduce(s, { type: 'output', lane: 'hi', text: 'सुप्रभात' });
+    s = reduce(s, { type: 'turn', lane: 'hi' });
+    expect(s.entries[1]).toMatchObject({ id: 2, src: 'Good morning', tr: 'सुप्रभात' });
+  });
+});

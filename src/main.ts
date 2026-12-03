@@ -20,8 +20,9 @@ interface Settings {
   orig: boolean;
   device: string;
   log: boolean; // save a usage log (captions, timings, errors; never audio) to improve accuracy
+  type: boolean; // show the "type in English, speak it in Hindi" box
 }
-const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true };
+const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -43,6 +44,8 @@ function applySettings() {
   app.classList.toggle('orig-on', settings.orig);
   $('sizeLetter').textContent = settings.size.toUpperCase();
   app.classList.toggle('speak-on', settings.speak);
+  app.classList.toggle('type-on', settings.type);
+  $('typeBtn').setAttribute('aria-pressed', String(settings.type));
   document.querySelectorAll<HTMLElement>('.seg').forEach((seg) => {
     const k = seg.dataset.key as keyof Settings;
     seg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === settings[k])));
@@ -74,7 +77,7 @@ const tracker = new LaneTracker((rec) => log('lane', { ...rec }));
 let loggedUpTo = 0; // id of the last finished caption already logged
 function logLines() {
   for (const e of state.entries) {
-    if (e.id > loggedUpTo) log('line', { id: e.id, who: e.who, src: e.src, tr: e.tr });
+    if (e.id > loggedUpTo) log('line', { id: e.id, who: e.who, src: e.src, tr: e.tr, ...(e.typed ? { typed: true } : {}) });
   }
   loggedUpTo = state.entries[state.entries.length - 1]?.id ?? loggedUpTo;
 }
@@ -111,7 +114,7 @@ function entryEl(e: Entry): HTMLElement {
   who.className = 'who';
   const name = document.createElement('b');
   name.textContent = e.who === 't' ? 'You' : 'Class';
-  who.append(name, e.who === 't' ? ' English → हिंदी' : ' हिंदी → English');
+  who.append(name, e.typed ? ' typed → हिंदी' : e.who === 't' ? ' English → हिंदी' : ' हिंदी → English');
   div.append(who);
   const hiOut = e.who === 't';
   const src = p('src', e.src + (e.live && !e.tr ? ' …' : ''), hiOut ? 'en' : 'hi');
@@ -164,7 +167,7 @@ function speakNew() {
   const last = state.entries[state.entries.length - 1];
   if (!last || last.id <= spokenUpTo) return;
   for (const e of state.entries) {
-    if (e.id > spokenUpTo && e.who === 't' && settings.speak) speaker.say(e.tr);
+    if (e.id > spokenUpTo && e.who === 't' && !e.typed && settings.speak) speaker.say(e.tr);
   }
   spokenUpTo = last.id;
 }
@@ -173,6 +176,42 @@ function setSpeak(on: boolean) {
   spokenUpTo = state.entries[state.entries.length - 1]?.id ?? 0; // never read out the backlog
   if (!on) speaker.stop();
   applySettings();
+}
+
+// ---- type in English, show and speak it in Hindi ----
+// Always spoken, whether or not "Speak Hindi aloud" is on: saying it is the point of typing it.
+let typing = false;
+async function sendTyped() {
+  const box = $<HTMLInputElement>('typeText');
+  const text = box.value.trim();
+  if (!text || typing) return;
+  if (!getPass()) { alertInline('Enter the passcode first'); return; }
+  typing = true;
+  app.classList.add('typing');
+  box.disabled = true;
+  const t0 = Date.now();
+  try {
+    const r = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.hi) throw new Error(body.error || `Translation failed (${r.status})`);
+    log('typed', { ms: Date.now() - t0 });
+    emit({ type: 'typed', src: text, tr: body.hi });
+    feed.scrollTop = feed.scrollHeight;
+    speaker.say(body.hi);
+    box.value = '';
+  } catch (e) {
+    log('typed_error', { message: (e as Error).message });
+    alertInline((e as Error).message);
+  } finally {
+    typing = false;
+    app.classList.remove('typing');
+    box.disabled = false;
+    box.focus();
+  }
 }
 
 // ---- status ----
@@ -392,6 +431,12 @@ $('done').addEventListener('click', () => { $('settings').hidden = true; });
 $('clear').addEventListener('click', () => { emit({ type: 'clear' }); $('settings').hidden = true; });
 $('forget').addEventListener('click', () => { setPass(''); $('forget').textContent = 'Passcode forgotten'; });
 $('pause').addEventListener('click', togglePause);
+$('typeBtn').addEventListener('click', () => {
+  settings.type = !settings.type;
+  applySettings();
+  if (settings.type) $('typeText').focus();
+});
+$('typeForm').addEventListener('submit', (e) => { e.preventDefault(); void sendTyped(); });
 $('popout').addEventListener('click', () => { popOut().catch((e) => alertInline(e.message)); });
 $('go').addEventListener('click', go);
 $('refresh').addEventListener('click', () => location.reload());
