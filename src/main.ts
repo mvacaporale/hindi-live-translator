@@ -148,6 +148,7 @@ function render() {
 
 // ---- speaking Hindi aloud ----
 let spokenUpTo = 0; // id of the last entry already spoken (or skipped)
+let voiceFails = 0; // voice errors in a row
 const speaker = new Speaker({
   async fetchAudio(text) {
     const r = await fetch('/api/speak', {
@@ -159,10 +160,19 @@ const speaker = new Speaker({
     return r;
   },
   onSpeaking(on) {
+    if (on) voiceFails = 0;
     translator.hold(on);
     app.classList.toggle('speaking', on);
   },
-  onError(msg) { log('voice_error', { message: msg }); alertInline(`Voice off: ${msg}`); settings.speak = false; applySettings(); },
+  // One slow or failed line is skipped; the voice is only switched off when it keeps failing.
+  onError(msg) {
+    log('voice_error', { message: msg });
+    if (++voiceFails < 3) { alertInline(`Voice skipped a line: ${msg}`); return; }
+    voiceFails = 0;
+    alertInline(`Voice off: ${msg}`);
+    settings.speak = false;
+    applySettings();
+  },
 });
 function speakNew() {
   const last = state.entries[state.entries.length - 1];
@@ -243,7 +253,11 @@ const translator = new Translator({
     const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass(), 'x-lane': lane } });
     const body = await r.json().catch(() => ({}));
     if (r.status === 401) setPass('');
-    if (!r.ok) throw new Error(body.error || `Token request failed (${r.status})`);
+    if (!r.ok) {
+      // Wrong passcode or a server that isn't set up won't fix itself; anything else is retried.
+      const fatal = r.status === 401 || r.status === 400 || r.status === 500;
+      throw Object.assign(new Error(body.error || `Token request failed (${r.status})`), { fatal });
+    }
     return body;
   },
   onEvent: emit,

@@ -29,6 +29,15 @@ export const SILENCE_MS = 1100;
 export const ROTATE_MS = 3 * 60_000;
 const ROTATE_CHECK_MS = 5000;
 const ROTATE_RETRY_MS = 30_000;
+// Class Wi-Fi drops connections and sometimes leaves a request hanging, so opening a session is
+// given this long, then tried again. The panel only stops (and shows Start again) when a lane
+// could not be opened for GIVE_UP_MS, or the start screen's first try fails for START_GIVE_UP_MS.
+export const OPEN_TIMEOUT_MS = 12_000;
+export const GIVE_UP_MS = 2 * 60_000;
+export const START_GIVE_UP_MS = 30_000;
+const RETRY_MAX_MS = 5000;
+// Sessions that open but drop again at once, this many times in a minute, also stop the panel.
+const MAX_DROPS_PER_MIN = 12;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
 // Collects 100 ms of mic audio, converts it to 16-bit PCM and reports the level.
@@ -95,7 +104,8 @@ export class Translator {
       const node = new AudioWorkletNode(this.ctx, 'pcm');
       node.port.onmessage = (e) => this.onAudio(e.data.pcm, e.data.rms);
       this.ctx.createMediaStreamSource(this.stream).connect(node);
-      await Promise.all(LANES.map((l) => this.connect(l)));
+      await Promise.all(LANES.map((l) => this.connect(l, START_GIVE_UP_MS)));
+      if (this.stopped) return;
       this.rotateAt = Date.now() + ROTATE_MS;
       this.rotateTimer = setInterval(() => void this.rotate(), ROTATE_CHECK_MS);
       this.hooks.onStatus('listening');
@@ -151,15 +161,44 @@ export class Translator {
     }
   }
 
-  private async connect(lane: Lane) {
-    this.sessions[lane] = await this.open(lane);
+  // Opens the lane's session, trying again on network trouble until `giveUpMs` has passed.
+  // Errors marked `fatal` (wrong passcode, server not set up) are not retried.
+  private async connect(lane: Lane, giveUpMs: number) {
+    const t0 = Date.now();
+    for (let tries = 1; ; tries++) {
+      try {
+        const s = await this.open(lane);
+        if (this.stopped) s.close();
+        else this.sessions[lane] = s;
+        return;
+      } catch (e) {
+        if (this.stopped) return;
+        const wait = Math.min(1000 * tries, RETRY_MAX_MS);
+        if ((e as { fatal?: boolean }).fatal || Date.now() - t0 + wait > giveUpMs) throw e;
+        this.trace('retry', { lane, tries, message: (e as Error).message });
+        await new Promise((r) => setTimeout(r, wait));
+        if (this.stopped) return;
+      }
+    }
   }
 
   private trace(kind: string, data: Record<string, unknown> = {}) {
     try { this.hooks.onTrace?.(kind, data); } catch { /* logging never breaks listening */ }
   }
 
-  private async open(lane: Lane): Promise<Session> {
+  // A request that hangs (seen in class: 83 s) is given up on; if it answers later, it is closed.
+  private open(lane: Lane): Promise<Session> {
+    return new Promise<Session>((done, fail) => {
+      let late = false;
+      const timer = setTimeout(() => { late = true; fail(new Error('Connecting took too long')); }, OPEN_TIMEOUT_MS);
+      this.openNow(lane).then(
+        (s) => { clearTimeout(timer); if (late) s.close(); else done(s); },
+        (e) => { clearTimeout(timer); fail(e); },
+      );
+    });
+  }
+
+  private async openNow(lane: Lane): Promise<Session> {
     const t0 = Date.now();
     const { token, model } = await this.hooks.getToken(lane);
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
@@ -239,16 +278,17 @@ export class Translator {
     this.hooks.onEvent({ type: 'turn', lane });
     const now = Date.now();
     this.failures = [...this.failures.filter((t) => now - t < 60_000), now];
-    if (this.failures.length > 4) {
+    if (this.failures.length > MAX_DROPS_PER_MIN) {
       this.stop();
       this.hooks.onStatus('error', `Connection keeps dropping (${e.reason || e.code}).`);
       return;
     }
     this.hooks.onStatus('reconnecting');
-    await new Promise((r) => setTimeout(r, 500 * this.failures.length));
+    await new Promise((r) => setTimeout(r, Math.min(500 * this.failures.length, RETRY_MAX_MS)));
     if (this.stopped) return;
     try {
-      await this.connect(lane);
+      await this.connect(lane, GIVE_UP_MS);
+      if (this.stopped || LANES.some((l) => !this.sessions[l])) return; // the other lane is still coming back
       this.hooks.onStatus(this.paused ? 'paused' : 'listening');
     } catch (err) {
       this.stop();

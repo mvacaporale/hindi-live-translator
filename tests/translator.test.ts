@@ -13,12 +13,14 @@ interface FakeSession {
 }
 const made: FakeSession[] = [];
 let failConnect = false;
+let hangConnect = false;
 
 vi.mock('@google/genai', async (original) => ({
   ...(await original<typeof import('@google/genai')>()),
   GoogleGenAI: class {
     live = {
       connect: async ({ config, callbacks }: { config: { translationConfig: { targetLanguageCode: string } }; callbacks: FakeSession['callbacks'] }) => {
+        if (hangConnect) await new Promise(() => {});
         if (failConnect) throw new Error('no network');
         const s: FakeSession = {
           lane: config.translationConfig.targetLanguageCode,
@@ -41,7 +43,7 @@ const open = () => made.filter((s) => !s.closed);
 const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
 
 async function startTranslator() {
-  const { Translator, ROTATE_MS, SILENCE_MS } = await import('../src/translator');
+  const { Translator, ROTATE_MS, SILENCE_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
   const traces: string[] = [];
@@ -53,7 +55,7 @@ async function startTranslator() {
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, ROTATE_MS, SILENCE_MS };
+  return { t, events, status, traces, ROTATE_MS, SILENCE_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -61,6 +63,7 @@ describe('Translator session refresh', () => {
     vi.useFakeTimers();
     made.length = 0;
     failConnect = false;
+    hangConnect = false;
     vi.stubGlobal('location', { search: '' });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
     vi.stubGlobal('AudioContext', class {
@@ -150,5 +153,65 @@ describe('Translator session refresh', () => {
     expect(open()).toEqual([]);
     await vi.advanceTimersByTimeAsync(ROTATE_MS * 2);
     expect(made).toHaveLength(4);
+  });
+
+  const drop = (s: FakeSession) => { s.closed = true; s.callbacks.onclose({ code: 1006, reason: '' }); };
+
+  it('comes back by itself when both lanes drop and the first reconnects fail (class Wi-Fi)', async () => {
+    const { t, status, traces } = await startTranslator();
+    failConnect = true;
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(t.isRunning).toBe(true);
+    expect(status.at(-1)).toBe('reconnecting');
+    expect(traces).toContain('retry');
+    failConnect = false;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+    expect(status.at(-1)).toBe('listening');
+    expect(status.filter((s) => s === 'listening')).toHaveLength(2); // not "listening" with one lane still down
+  });
+
+  it('gives up on a reconnect that hangs and tries again', async () => {
+    const { t, status, OPEN_TIMEOUT_MS } = await startTranslator();
+    hangConnect = true;
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS + 1000);
+    hangConnect = false;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.isRunning).toBe(true);
+    expect(open()).toHaveLength(2);
+    expect(status.at(-1)).toBe('listening');
+  });
+
+  it('stops with an error only after two minutes without a connection', async () => {
+    const { t, status, GIVE_UP_MS } = await startTranslator();
+    failConnect = true;
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS - 15_000);
+    expect(t.isRunning).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(t.isRunning).toBe(false);
+    expect(status.at(-1)).toBe('error');
+  });
+
+  it('retries a start that fails on the network, but not a wrong passcode', async () => {
+    const { Translator } = await import('../src/translator');
+    const status: string[] = [];
+    let calls = 0;
+    const make = (fatal: boolean) => new Translator({
+      getToken: async () => {
+        if (++calls <= 2) throw Object.assign(new Error('Failed to fetch'), { fatal });
+        return { token: 't', model: 'm' };
+      },
+      onEvent: () => {}, onStatus: (s) => status.push(s), onLevel: () => {},
+    });
+    const p = make(false).start();
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    expect(status).toEqual(['connecting', 'listening']);
+    status.length = 0; calls = 0;
+    await make(true).start();
+    expect(status).toEqual(['connecting', 'error']);
   });
 });

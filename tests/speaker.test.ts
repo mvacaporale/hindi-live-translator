@@ -104,7 +104,7 @@ describe('Speaker', () => {
     speaker.say('एक');
     speaker.say('दो');
     await vi.advanceTimersByTimeAsync(100);
-    expect(log).toEqual(['speaking', 'speaking', 'quiet']);
+    expect(log).toEqual(['speaking', 'quiet']); // held across both lines
   });
 
   it('gives up on audio that stops arriving, so the mic is released', async () => {
@@ -116,11 +116,23 @@ describe('Speaker', () => {
     expect(log).toEqual(['speaking', 'error: Speech stalled', 'quiet']);
   });
 
-  it('gives up on a request that never answers', async () => {
+  it('gives up on a request that never answers, without ever holding the mic', async () => {
     const { speaker, log } = setup(() => new Promise<Response>(() => {}));
     speaker.say('नमस्ते');
     await vi.advanceTimersByTimeAsync(STALL_MS + 100);
-    expect(log).toEqual(['speaking', 'error: Speech took too long to start', 'quiet']);
+    expect(log).toEqual(['error: Speech took too long to start']);
+    speaker.say('फिर'); // the next line is still tried
+    await vi.advanceTimersByTimeAsync(STALL_MS + 100);
+    expect(log).toHaveLength(2);
+  });
+
+  it('lets the mic go while the next line is slow to arrive', async () => {
+    let n = 0;
+    const { speaker, log } = setup(() => (n++ ? new Promise<Response>(() => {}) : Promise.resolve(audioResponse(8))));
+    speaker.say('एक');
+    speaker.say('दो');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(log).toEqual(['speaking', 'quiet']);
   });
 
   it('reports a failed request and drops the lines queued behind it', async () => {
@@ -128,7 +140,7 @@ describe('Speaker', () => {
     speaker.say('एक');
     speaker.say('दो');
     await vi.advanceTimersByTimeAsync(100);
-    expect(log).toEqual(['speaking', 'error: Speech failed (502)', 'quiet']);
+    expect(log).toEqual(['error: Speech failed (502)']);
   });
 
   it('stop() ends the current line quietly', async () => {
