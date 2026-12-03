@@ -118,4 +118,16 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .actions button{flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+/* Usage log: tap a finished caption to flag it as wrong. */
+.e[data-id]{cursor:pointer}
+.e.flagged .who::after{content:" ⚑ marked wrong";color:#e5484d;font-weight:700}
+.flag{position:absolute;left:0;right:0;bottom:0;z-index:3;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 24px #0002;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;max-height:100%;overflow-y:auto}
+.flag h2{margin:0;font-size:17px}
+.flagline{margin:0;font-size:15px;color:var(--mute);overflow-wrap:anywhere;max-height:5.4em;overflow:hidden}
+.flag input{font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;box-sizing:border-box}
+.flagact{display:flex;gap:8px;justify-content:flex-end}
+.flagact button{padding:8px 18px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
+.flagact .go{border:0;background:var(--t);color:#fff}
+#usageDl{align-self:flex-start;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+.usageinfo{font-weight:500}
 [hidden]{display:none!important}

@@ -79,13 +79,44 @@ The kids are in the room, so everything comes through one mic. A mic that picks 
 Try it without a mic or key at `/?demo`, which plays a scripted lesson through the same caption code.
 Add `?debug` to log every Gemini message to the browser console when something looks wrong.
 
+## Usage log (for improving accuracy)
+
+So accuracy and speed can be studied later, the panel keeps a usage log (`src/usage.ts`,
+`server/usage.ts`). **No audio is ever sent or stored**, only text and timings:
+
+- `start` (layout, mic mode, voice, build, browser) and `mic` (the mic's name), `end` when the page closes
+- `lane`: what each Gemini lane heard and said for each line, before the caption logic picks a
+  winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
+  words → first translated words) and `ms` (line length)
+- `line`: each finished caption as shown (`who` `t` = you, `s` = class; `src`, `tr`)
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `refresh`, `refresh_failed`, `voice_error`
+- `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
+  pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
+  shows ⚑ afterwards.
+
+Events queue in the browser (saved in localStorage, so offline time and a missing database lose
+nothing), and go to `POST /api/log` every 15 s. They are stored in a private Postgres table
+`usage_events (sid, t, kind, data jsonb)` when the Vercel project has `DATABASE_URL`; the table
+is created on first use. Without `DATABASE_URL` the endpoint answers 503 and the panel keeps the
+events and retries every 5 minutes. **Settings → Usage log** turns it off (which also drops
+anything not yet sent; demo mode never logs).
+
+**Connect the database (once):** Vercel → the project → Storage → Create Database → Neon
+(Postgres) → connect it to the project (it adds `DATABASE_URL`), then redeploy.
+
+**View it:** Settings → Usage log → **Download last 30 days** saves a JSON file with a summary per
+session (minutes, lines by you/class, median time to first translated words, reconnects, errors,
+lines marked wrong) and every event. `GET /api/usage?days=N` (header `x-passcode`) returns the
+same. Or query it in the Neon console, e.g.
+`select data->>'src', data->>'tr', data->>'note' from usage_events where kind = 'flag' order by t desc;`
+
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
 npm run dev            # http://localhost:5173
-npm test               # unit tests (transcript, romanizer, token and speak endpoints, speaker, translator)
+npm test               # unit tests (transcript, romanizer, token, speak and usage endpoints, speaker, translator, usage log)
 npm run build          # typecheck + production build
 ```
 
@@ -93,7 +124,7 @@ npm run build          # typecheck + production build
 
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
-`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for spoken Hindi also `ELEVENLABS_API_KEY`
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log `DATABASE_URL` (Neon, see above); for spoken Hindi also `ELEVENLABS_API_KEY`
 and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`)
 and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.

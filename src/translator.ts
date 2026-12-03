@@ -15,6 +15,8 @@ export interface TranslatorHooks {
   onEvent(ev: TranscriptEvent): void;
   onStatus(s: Status, detail?: string): void;
   onLevel(rms: number): void;
+  // Connection details for the usage log (connects, drops, refreshes). Optional.
+  onTrace?(kind: string, data: Record<string, unknown>): void;
 }
 
 const SAMPLE_RATE = 16000;
@@ -119,6 +121,7 @@ export class Translator {
 
   get isPaused() { return this.paused; }
   get isRunning() { return !this.stopped; }
+  get micLabel() { return this.stream?.getAudioTracks()[0]?.label ?? ''; }
 
   stop() {
     this.stopped = true;
@@ -152,7 +155,12 @@ export class Translator {
     this.sessions[lane] = await this.open(lane);
   }
 
+  private trace(kind: string, data: Record<string, unknown> = {}) {
+    try { this.hooks.onTrace?.(kind, data); } catch { /* logging never breaks listening */ }
+  }
+
   private async open(lane: Lane): Promise<Session> {
+    const t0 = Date.now();
     const { token, model } = await this.hooks.getToken(lane);
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     let session: Session | undefined;
@@ -165,6 +173,7 @@ export class Translator {
         onclose: (e: CloseEvent) => session && this.onClose(lane, session, e),
       },
     });
+    this.trace('connect', { lane, ms: Date.now() - t0 });
     return session;
   }
 
@@ -183,6 +192,7 @@ export class Translator {
       }));
     } catch (e) {
       console.warn('Could not refresh the sessions; keeping the current ones', e);
+      this.trace('refresh_failed', { message: (e as Error).message });
       this.rotateAt = Date.now() + ROTATE_RETRY_MS;
     }
     this.rotating = false;
@@ -195,6 +205,7 @@ export class Translator {
       old?.close();
     }
     this.rotateAt = Date.now() + ROTATE_MS;
+    this.trace('refresh');
     if (DEBUG) console.log('sessions refreshed');
   }
 
@@ -224,6 +235,7 @@ export class Translator {
     if (this.fresh[lane] === session) delete this.fresh[lane]; // a replacement died while waiting
     if (this.stopped || this.sessions[lane] !== session) return;
     delete this.sessions[lane];
+    this.trace('drop', { lane, code: e.code, reason: e.reason });
     this.hooks.onEvent({ type: 'turn', lane });
     const now = Date.now();
     this.failures = [...this.failures.filter((t) => now - t < 60_000), now];
