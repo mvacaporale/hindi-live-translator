@@ -3,7 +3,7 @@
 // offline or before a database is connected; they are sent in batches every FLUSH_MS.
 // Logging must never get in the way of captions: every failure here is swallowed.
 import type { Lane, TranscriptEvent } from './transcript';
-import type { UsageEvent } from '../server/usage';
+import type { UsageEvent } from '../server/usageSummary';
 
 export const FLUSH_MS = 15_000;
 const NO_DB_RETRY_MS = 5 * 60_000; // server has no database yet: try again much later
@@ -41,6 +41,8 @@ export class UsageLog {
   }
 
   get pending() { return this.queue.length; }
+  // Events not yet uploaded (all of them while no database is connected).
+  unsent(): UsageEvent[] { return [...this.queue]; }
   get session() { return this.sid; }
 
   newSession(): string {

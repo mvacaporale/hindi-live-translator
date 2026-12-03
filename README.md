@@ -114,7 +114,8 @@ anything not yet sent; demo mode never logs).
 
 **View it:** Settings → Usage log → **Download last 30 days** saves a JSON file with a summary per
 session (minutes, lines by you/class, median time to first translated words, reconnects, errors,
-lines marked wrong) and every event. `GET /api/usage?days=N` (header `x-passcode`) returns the
+lines marked wrong) and every event. Before a database is connected it saves what is still waiting in that
+browser instead (`"source": "browser"`), so nothing is stuck there. `GET /api/usage?days=N` (header `x-passcode`) returns the
 same. Or query it in the Neon console, e.g.
 `select data->>'src', data->>'tr', data->>'note' from usage_events where kind = 'flag' order by t desc;`
 

@@ -5,6 +5,7 @@ import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent 
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, UsageLog } from './usage';
+import { summarize } from '../server/usageSummary';
 
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
@@ -378,8 +379,10 @@ async function downloadUsage() {
   try {
     await usage.flush();
     const r = await fetch('/api/usage?days=30', { headers: { 'x-passcode': getPass() } });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
+    let body = await r.json().catch(() => ({}));
+    // No database yet: everything is still waiting in this browser, so save that instead.
+    if (r.status === 503) body = { days: 30, sessions: summarize(usage.unsent().map((e) => ({ ...e, data: e.data ?? {} }))), events: usage.unsent(), source: 'browser' };
+    else if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }));
     a.download = `translator-usage-${new Date().toISOString().slice(0, 10)}.json`;
