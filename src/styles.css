@@ -128,8 +128,10 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .flagact{display:flex;gap:8px;justify-content:flex-end}
 .flagact button{padding:8px 18px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
 .flagact .go{border:0;background:var(--t);color:#fff}
-#usageDl{align-self:flex-start;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+#usageDl,#usageCopy{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 .usageinfo{font-weight:500}
+.usagebtns{display:flex;gap:8px;flex-wrap:wrap}
+#usageText{font:12px ui-monospace,monospace;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:6px}
 /* Type English, speak it in Hindi: a box under the captions, toggled by the keyboard button. */
 #typeBtn[aria-pressed=true]{color:var(--tname);border-color:var(--t)}
 .compose{display:none;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--line);flex:none;background:var(--bg)}

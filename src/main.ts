@@ -373,22 +373,49 @@ $('flagSave').addEventListener('click', saveFlag);
 $<HTMLInputElement>('flagNote').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveFlag(); });
 $('flagCancel').addEventListener('click', () => { $('flag').hidden = true; flagging = null; });
 
+// The log from the server, or (no database yet) what is still waiting in this browser.
+async function fetchUsage() {
+  await usage.flush();
+  const r = await fetch('/api/usage?days=30', { headers: { 'x-passcode': getPass() } });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 503) {
+    const events = usage.unsent();
+    return { days: 30, sessions: summarize(events.map((e) => ({ ...e, data: e.data ?? {} }))), events, source: 'browser' };
+  }
+  if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
+  return body;
+}
 async function downloadUsage() {
   const info = $('usageInfo');
   info.textContent = 'Downloading…';
   try {
-    await usage.flush();
-    const r = await fetch('/api/usage?days=30', { headers: { 'x-passcode': getPass() } });
-    let body = await r.json().catch(() => ({}));
-    // No database yet: everything is still waiting in this browser, so save that instead.
-    if (r.status === 503) body = { days: 30, sessions: summarize(usage.unsent().map((e) => ({ ...e, data: e.data ?? {} }))), events: usage.unsent(), source: 'browser' };
-    else if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
+    const body = await fetchUsage();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }));
     a.download = `translator-usage-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     info.textContent = `${body.sessions.length} sessions, ${body.events.length} events (last 30 days)`;
+  } catch (e) {
+    info.textContent = (e as Error).message;
+  }
+}
+// The Android app can't save downloads, so the log can also be copied and pasted anywhere.
+// The text also lands in a box below, so a second tap (or a long-press) copies it if the first can't.
+async function copyUsage() {
+  const info = $('usageInfo'), box = $<HTMLTextAreaElement>('usageText');
+  try {
+    if (!box.value) {
+      info.textContent = 'Getting the log…';
+      const body = await fetchUsage();
+      box.value = JSON.stringify(body);
+      box.hidden = false;
+      info.textContent = `${body.sessions.length} sessions, ${body.events.length} events`;
+    }
+    box.select();
+    let ok = false;
+    try { await navigator.clipboard.writeText(box.value); ok = true; } catch { ok = document.execCommand('copy'); }
+    info.textContent = ok ? `Copied (${Math.max(1, Math.round(box.value.length / 1024))} KB). Paste it to Claude.` : 'Tap Copy again, or long-press the text below.';
   } catch (e) {
     info.textContent = (e as Error).message;
   }
@@ -423,6 +450,7 @@ $('testVoice').addEventListener('click', () => { speaker.stop(); speaker.say('�
 $<HTMLInputElement>('rom').addEventListener('change', (e) => { settings.rom = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLInputElement>('log').addEventListener('change', (e) => { settings.log = (e.target as HTMLInputElement).checked; applySettings(); showUsageInfo(); });
 $('usageDl').addEventListener('click', () => { void downloadUsage(); });
+$('usageCopy').addEventListener('click', () => { void copyUsage(); });
 $<HTMLInputElement>('orig').addEventListener('change', (e) => { settings.orig = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
   settings.device = (e.target as HTMLSelectElement).value;
