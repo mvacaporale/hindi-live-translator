@@ -78,6 +78,12 @@ function hindiShare(s: string): number {
   return letters ? (s.match(/[\u0900-\u097F]/g) || []).length / letters : 0;
 }
 
+// English is written in Latin letters; text with no letters at all counts as fine.
+function mostlyLatin(s: string): boolean {
+  const letters = (s.match(/\p{L}/gu) || []).length;
+  return (s.match(/\p{Script=Latin}/gu) || []).length >= letters / 2;
+}
+
 // Despite echoTargetLanguage: false, a lane sometimes "translates" words already in its target
 // language. That is not a translation, so it must not claim the line; the other lane's should.
 // Judged by what this lane itself heard since its last line end (`heard`), which the other lane
@@ -92,6 +98,9 @@ function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
   const me = lanes[l], them = lanes[other(l)];
   if (scriptLang(me.heard || me.input || them.input) === l) return true;
   if (l !== 'hi') return false;
+  // A "You" line needs English, which is written in Latin letters. Class Hindi heard as Japanese
+  // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
+  if (!mostlyLatin(me.heard || me.input || them.input)) return true;
   if (hindiShare(me.heard) >= 0.2) return true;
   return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
 }
@@ -145,7 +154,7 @@ export function liveEntry(state: TranscriptState): Entry | null {
     .map((l) => tidy(state.lanes[l].input))
     .sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  return { id: -1, who: /[\u0900-\u097F]/.test(longest) ? 's' : 't', src: longest, tr: '', live: true };
+  return { id: -1, who: /[\u0900-\u097F]/.test(longest) || !mostlyLatin(longest) ? 's' : 't', src: longest, tr: '', live: true };
 }
 
 export function visibleEntries(state: TranscriptState): Entry[] {

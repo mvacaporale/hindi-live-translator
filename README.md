@@ -48,7 +48,8 @@ underneath.
   second line with no source. The into-Hindi lane also mishears the class's Hindi as Spanish and
   "translates" it as if you had spoken; its line is dropped when a fair part of what it heard was
   Hindi, or when the into-English lane heard Hindi over the same stretch and is translating it.
-  When the lanes disagree like that, the line goes to the class.
+  When the lanes disagree like that, the line goes to the class. A "You" line also needs the
+  into-Hindi lane to have heard mostly Latin letters: Hindi heard as Japanese is dropped.
 - **Updates.** The ↻ button in the top bar reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the button turns blue with a red dot.
