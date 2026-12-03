@@ -24,6 +24,10 @@ underneath.
   lane's full setup (`server/liveConfig.ts`), target language included: with only the model locked,
   Gemini ignored the client's target language and translated everything into English. It runs as a Vercel function
   (`api/token.ts`) when deployed and inside the Vite dev server locally.
+- **Lines are labelled by language, not by speaker.** An English line is headed "English → हिंदी"
+  and a Hindi line "हिंदी → English", whoever said it (Michaelangelo's rule: English is treated as
+  the teacher, Hindi as the class, and the panel never claims to know who spoke). In the code and
+  the usage log `who: 't'` means an English line and `'s'` a Hindi line.
 - Romanized Hindi is done locally by a rule-based transliterator (`src/romanize.ts`), so it is
   casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
 - **Reconnecting.** Sessions that drop (or get a `goAway`) reconnect on their own with a fresh
@@ -74,7 +78,7 @@ underneath.
   button in the top bar) takes English you type; Enter or the arrow sends it to `POST /api/translate`
   (`server/translate.ts`), a plain Gemini text call (`gemini-3.8-flash` with minimal thinking, or
   `GEMINI_TEXT_MODEL`; falls back to `gemini-flash-latest`) told to use simple spoken Hindi for
-  children. The Hindi appears as a "You typed → हिंदी" caption and is always read aloud in the chosen
+  children. The Hindi appears as a "Typed → हिंदी" caption and is always read aloud in the chosen
   voice, even when "Speak Hindi aloud" is off (the mic pauses while it speaks, as usual). Lines you
   are speaking keep captioning while you type.
 
@@ -87,11 +91,11 @@ underneath.
    button is hidden where pop-out isn't supported (phones, the Android app).
 3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
    pause/play (or the `P` key), refresh and the gear. The dot's ring and the bar under the
-   "You" chip follow the mic level. Settings is grouped into **Display** (layout, top bar, light/dark,
+   "English" chip follow the mic level. Settings is grouped into **Display** (layout, top bar, light/dark,
    romanized Hindi, showing the original), **Listening** (always listening or push-to-talk, mic
    choice) and **Voice** (its options appear once spoken Hindi is on). **Top bar: Compact** keeps
-   the You / Class chips that light up for whoever is talking; **Minimal** drops them and the status
-   says "You speaking" or "Class speaking" instead.
+   the English / हिंदी chips that light up for the language being heard; **Minimal** drops them and the
+   status says "Hearing English" or "Hearing Hindi" instead.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
@@ -108,7 +112,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
 - `lane`: what each Gemini lane heard and said for each line, before the caption logic picks a
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
-- `line`: each finished caption as shown (`who` `t` = you, `s` = class; `src`, `tr`)
+- `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
 - `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `voice_error`
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
   pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
