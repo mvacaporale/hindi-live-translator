@@ -92,6 +92,11 @@ function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
   const me = lanes[l], them = lanes[other(l)];
   if (scriptLang(me.heard || me.input || them.input) === l) return true;
   if (l !== 'hi') return false;
+  // A "You" line needs English, which is written in Latin letters. Class Hindi heard as Japanese
+  // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
+  const mine = me.heard || me.input || them.input;
+  const letters = (mine.match(/\p{L}/gu) || []).length;
+  if (letters && (mine.match(/\p{Script=Latin}/gu) || []).length < letters / 2) return true;
   if (hindiShare(me.heard) >= 0.2) return true;
   return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
 }

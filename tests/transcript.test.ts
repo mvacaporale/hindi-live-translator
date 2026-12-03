@@ -98,6 +98,15 @@ describe('transcript', () => {
     expect(s.entries).toEqual([expect.objectContaining({ who: 't', src: 'Okay, guys.' })]);
   });
 
+  it('does not show the class as "You" when the into-Hindi lane hears Hindi as Japanese (class screenshot)', () => {
+    const s = run([
+      { type: 'input', lane: 'hi', text: '何で言わなかったの?いや、お前が言ったじゃん。バカ。' },
+      { type: 'output', lane: 'hi', text: 'क्यों नहीं बताया तुमने? नहीं, तुमने ही तो कहा था। बेवकूफ।' },
+    ]);
+    expect(liveEntry(s)?.who).not.toBe('t');
+    expect(reduce(s, { type: 'turn', lane: 'hi' }).entries).toEqual([]);
+  });
+
   it('cuts a long translation at a sentence end', () => {
     const long = 'This is a long sentence that keeps going. '.repeat(4).trim();
     const s = run([
