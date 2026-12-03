@@ -44,14 +44,16 @@ async function startTranslator() {
   const { Translator, ROTATE_MS, SILENCE_MS } = await import('../src/translator');
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
+  const traces: string[] = [];
   const t = new Translator({
+    onTrace: (k) => traces.push(k),
     getToken: async () => ({ token: 't', model: 'm' }),
     onEvent: (e) => events.push(e),
     onStatus: (s) => status.push(s),
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, ROTATE_MS, SILENCE_MS };
+  return { t, events, status, traces, ROTATE_MS, SILENCE_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -87,9 +89,10 @@ describe('Translator session refresh', () => {
   });
 
   it('swaps both lanes for fresh sessions when due, without a reconnect', async () => {
-    const { status, events, ROTATE_MS } = await startTranslator();
+    const { status, events, traces, ROTATE_MS } = await startTranslator();
     const first = [...made];
     await vi.advanceTimersByTimeAsync(ROTATE_MS + 10_000);
+    expect(traces).toEqual(['connect', 'connect', 'connect', 'connect', 'refresh']); // for the usage log
     expect(first.every((s) => s.closed)).toBe(true);
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
     expect(status).toEqual(['connecting', 'listening']); // never "reconnecting"

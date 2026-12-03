@@ -4,6 +4,7 @@ import { romanize } from './romanize';
 import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
+import { FLUSH_MS, LaneTracker, UsageLog } from './usage';
 
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
@@ -18,8 +19,9 @@ interface Settings {
   volume: number;
   orig: boolean;
   device: string;
+  log: boolean; // save a usage log (captions, timings, errors; never audio) to improve accuracy
 }
-const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8 };
+const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -49,17 +51,46 @@ function applySettings() {
   $<HTMLInputElement>('speak').checked = settings.speak;
   $('voice').setAttribute('aria-pressed', String(settings.speak));
   $<HTMLInputElement>('orig').checked = settings.orig;
+  $<HTMLInputElement>('log').checked = settings.log;
+  if (demo) usage.enabled = false; // a demo never logs, and never clears a real session's queue
+  else usage.setEnabled(settings.log);
   $<HTMLInputElement>('volume').value = String(settings.volume);
   speaker.volume = settings.volume;
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
 }
 
+// ---- usage log (see src/usage.ts and server/usage.ts) ----
+const usage = new UsageLog(async (events) => {
+  const r = await fetch('/api/log', {
+    method: 'POST',
+    headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
+    body: JSON.stringify({ events }),
+  });
+  return r.ok ? 'ok' : r.status === 503 ? 'nodb' : r.status === 400 ? 'drop' : 'later';
+});
+const log = (kind: string, data: Record<string, unknown> = {}) => { try { usage.add(kind, data); } catch { /* never break captions */ } };
+const tracker = new LaneTracker((rec) => log('lane', { ...rec }));
+let loggedUpTo = 0; // id of the last finished caption already logged
+function logLines() {
+  for (const e of state.entries) {
+    if (e.id > loggedUpTo) log('line', { id: e.id, who: e.who, src: e.src, tr: e.tr });
+  }
+  loggedUpTo = state.entries[state.entries.length - 1]?.id ?? loggedUpTo;
+}
+setInterval(() => { void usage.flush(); }, FLUSH_MS);
+window.addEventListener('pagehide', () => { if (usage.session) log('end'); usage.save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { usage.save(); void usage.flush(); } });
+
 // ---- captions ----
 let state = initialState();
 let frame = 0;
+const flagged = new Set<number>();
 function emit(ev: TranscriptEvent) {
+  try { tracker.on(ev); } catch { /* ignore */ }
   state = reduce(state, ev);
+  if (ev.type === 'clear') loggedUpTo = 0;
+  else logLines();
   speakNew();
   if (!frame) frame = requestAnimationFrame(render);
 }
@@ -74,7 +105,8 @@ function p(cls: string, text: string, lang?: string) {
 
 function entryEl(e: Entry): HTMLElement {
   const div = document.createElement('div');
-  div.className = `e ${e.who}${e.live ? ' live' : ''}`;
+  div.className = `e ${e.who}${e.live ? ' live' : ''}${flagged.has(e.id) ? ' flagged' : ''}`;
+  if (!e.live) { div.dataset.id = String(e.id); div.title = 'Tap to mark this line as wrong'; }
   const who = document.createElement('div');
   who.className = 'who';
   const name = document.createElement('b');
@@ -126,7 +158,7 @@ const speaker = new Speaker({
     translator.hold(on);
     app.classList.toggle('speaking', on);
   },
-  onError(msg) { alertInline(`Voice off: ${msg}`); settings.speak = false; applySettings(); },
+  onError(msg) { log('voice_error', { message: msg }); alertInline(`Voice off: ${msg}`); settings.speak = false; applySettings(); },
 });
 function speakNew() {
   const last = state.entries[state.entries.length - 1];
@@ -156,6 +188,7 @@ function showStatus() {
   $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `${who} speaking` : LABEL[s]);
 }
 function setStatus(s: Status, detail?: string) {
+  if (!demo) log('status', detail ? { status: s, detail } : { status: s });
   app.dataset.status = s;
   const label = s === 'paused' ? 'Resume listening (P)' : 'Pause listening (P)';
   $('pause').title = label;
@@ -176,6 +209,7 @@ const translator = new Translator({
   onEvent: emit,
   onStatus: setStatus,
   onLevel: (rms) => { app.style.setProperty('--lvl', String(Math.min(1, rms * 4))); },
+  onTrace: log,
 });
 
 function showStart(error?: string) {
@@ -190,7 +224,13 @@ async function go() {
   if (typed) setPass(typed);
   if (!getPass()) { showStart('Enter the passcode first.'); return; }
   $('start').hidden = true;
+  usage.newSession();
+  log('start', {
+    layout: settings.layout, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
+    build: myScript ?? 'dev', ua: navigator.userAgent,
+  });
   await translator.start(settings.device || undefined);
+  if (translator.isRunning) log('mic', { label: translator.micLabel });
   if (settings.mic === 'ptt') translator.setPaused(true);
   listDevices();
   render();
@@ -255,6 +295,66 @@ setInterval(checkForUpdate, 5 * 60_000);
 window.addEventListener('focus', () => { void checkForUpdate(); });
 void checkForUpdate();
 
+// ---- "that was wrong": tap a finished line to flag it, with an optional correction ----
+let flagging: Entry | null = null;
+let flagWhy = 'translation';
+function openFlag(e: Entry) {
+  flagging = e;
+  flagWhy = 'translation';
+  $('flagLine').textContent = `${e.tr}  ·  ${e.src}`;
+  $<HTMLInputElement>('flagNote').value = '';
+  showFlagWhy();
+  $('flag').hidden = false;
+}
+function showFlagWhy() {
+  $('flagWhy').querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === flagWhy)));
+}
+function saveFlag() {
+  const e = flagging;
+  if (!e) return;
+  log('flag', { id: e.id, who: e.who, src: e.src, tr: e.tr, why: flagWhy, note: $<HTMLInputElement>('flagNote').value.trim() });
+  flagged.add(e.id);
+  $('flag').hidden = true;
+  flagging = null;
+  void usage.flush();
+  render();
+  alertInline(demo ? 'Demo: not saved' : settings.log ? 'Marked as wrong' : 'Usage log is off: not saved');
+}
+feed.addEventListener('click', (ev) => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>('.e[data-id]');
+  const e = el && state.entries.find((x) => x.id === Number(el.dataset.id));
+  if (e) openFlag(e);
+});
+$('flagWhy').addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (b) { flagWhy = b.dataset.v!; showFlagWhy(); }
+});
+$('flagSave').addEventListener('click', saveFlag);
+$<HTMLInputElement>('flagNote').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveFlag(); });
+$('flagCancel').addEventListener('click', () => { $('flag').hidden = true; flagging = null; });
+
+async function downloadUsage() {
+  const info = $('usageInfo');
+  info.textContent = 'Downloading…';
+  try {
+    await usage.flush();
+    const r = await fetch('/api/usage?days=30', { headers: { 'x-passcode': getPass() } });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }));
+    a.download = `translator-usage-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    info.textContent = `${body.sessions.length} sessions, ${body.events.length} events (last 30 days)`;
+  } catch (e) {
+    info.textContent = (e as Error).message;
+  }
+}
+function showUsageInfo() {
+  $('usageInfo').textContent = usage.pending ? `${usage.pending} events waiting to upload` : '';
+}
+
 function alertInline(msg: string) {
   note = msg;
   showStatus();
@@ -279,13 +379,15 @@ $('voice').addEventListener('click', () => setSpeak(!settings.speak));
 $<HTMLInputElement>('volume').addEventListener('input', (e) => { settings.volume = Number((e.target as HTMLInputElement).value); applySettings(); });
 $('testVoice').addEventListener('click', () => { speaker.stop(); speaker.say('नमस्ते बच्चों, आज हम कुछ नया सीखेंगे।'); });
 $<HTMLInputElement>('rom').addEventListener('change', (e) => { settings.rom = (e.target as HTMLInputElement).checked; applySettings(); });
+$<HTMLInputElement>('log').addEventListener('change', (e) => { settings.log = (e.target as HTMLInputElement).checked; applySettings(); showUsageInfo(); });
+$('usageDl').addEventListener('click', () => { void downloadUsage(); });
 $<HTMLInputElement>('orig').addEventListener('change', (e) => { settings.orig = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
   settings.device = (e.target as HTMLSelectElement).value;
   applySettings();
   if (translator.isRunning) { translator.stop(); await translator.start(settings.device || undefined); }
 });
-$('gear').addEventListener('click', () => { listDevices(); $('settings').hidden = false; });
+$('gear').addEventListener('click', () => { listDevices(); showUsageInfo(); $('settings').hidden = false; });
 $('done').addEventListener('click', () => { $('settings').hidden = true; });
 $('clear').addEventListener('click', () => { emit({ type: 'clear' }); $('settings').hidden = true; });
 $('forget').addEventListener('click', () => { setPass(''); $('forget').textContent = 'Passcode forgotten'; });

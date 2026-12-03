@@ -10,7 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google/genai": "^3.6.1"
+    "@google/genai": "^3.6.1",
+    "@neondatabase/serverless": "1.2.0"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

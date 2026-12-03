@@ -12,12 +12,13 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical). It also owns the `Lane` type (`hi` | `en`) that `src/` re-uses.
 - `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too. Voice presets (soft/warm/clear/custom/satyam; custom = the user's cloned voice, satyam = his friend's) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
 - `android/`: Kotlin WebView wrapper of the live site (mic grant, autoplay, screen on); `android.yml` builds it, publishes `android-v<run>` releases from `main` and runs an emulator mic check on PRs. Keep web changes working at phone width (~412 px portrait).
+- Usage log: `src/usage.ts` (`UsageLog` queue saved in localStorage, sent every 15 s; `LaneTracker` records each lane's raw heard/said + timing) → `POST /api/log` → `server/usage.ts` → Neon table `usage_events` when `DATABASE_URL` is set (503 otherwise; the client keeps the queue). `GET /api/usage?days=N` exports events + per-session summary. Tapping a finished caption flags it (`flag` event). Never send audio; logging must never break captions (swallow every failure). Use this data when working on accuracy or speed.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
 ```bash
 npm install
-npm test      # vitest: transcript, romanizer, token and speak endpoints, speaker (fake audio element), translator (fake Gemini SDK)
+npm test      # vitest: transcript, romanizer, token/speak/usage endpoints, speaker (fake audio element), translator (fake Gemini SDK), usage log
 npm run build
 npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```
