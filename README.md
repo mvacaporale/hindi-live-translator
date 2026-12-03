@@ -26,8 +26,12 @@ underneath.
   (`api/token.ts`) when deployed and inside the Vite dev server locally.
 - Romanized Hindi is done locally by a rule-based transliterator (`src/romanize.ts`), so it is
   casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
-- Sessions that drop (or get a `goAway`) reconnect on their own with a fresh token; after 5 drops
-  in a minute the panel stops and shows the error.
+- **Reconnecting.** Sessions that drop (or get a `goAway`) reconnect on their own with a fresh
+  token. Opening a session is given 12 s (`OPEN_TIMEOUT_MS`), then tried again with a short wait,
+  so a hung or failed request ("Failed to fetch" on class Wi-Fi) doesn't stop the panel. It only
+  stops and shows Start again when a lane can't be opened for 2 minutes (`GIVE_UP_MS`), when
+  sessions drop more than 12 times in a minute, or when the first connect after Start fails for
+  30 s. A wrong passcode is not retried.
 - **Sessions are refreshed every 3 minutes.** A Live session remembers all the audio it has heard,
   and translation gets slower and less accurate as that grows. So both lanes are swapped for new
   sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
@@ -38,19 +42,26 @@ underneath.
 - **Echoes are ignored.** Even with `echoTargetLanguage` off, a lane sometimes repeats words that
   are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
   caption logic judges the source language by script and drops a lane's output when it matches the
-  lane's own target, so the other lane's real translation claims the line.
+  lane's own target, so the other lane's real translation claims the line. Each lane is judged by
+  what it heard itself since its last line end, so a late answer after the other lane already took
+  the words (English heard as Russian, translated back to English) is dropped too, not shown as a
+  second line with no source. The into-Hindi lane also mishears the class's Hindi as Spanish and
+  "translates" it as if you had spoken; its line is dropped when a fair part of what it heard was
+  Hindi, or when the into-English lane heard Hindi over the same stretch and is translating it.
+  When the lanes disagree like that, the line goes to the class.
 - **Updates.** The ↻ button in the top bar reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the button turns blue with a red dot.
 - **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
-  `language_code: "hi"`). The mic stops sending audio while it speaks so the panel doesn't
-  translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
+  `language_code: "hi"`). The mic stops sending audio while it speaks (not while the audio is
+  still being fetched) so the panel doesn't translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
   as the first chunk arrives (MediaSource), and the next line's audio is requested while the current
   one plays. Because the mic waits for the voice, a line whose audio doesn't arrive or stops
-  advancing for 8 s (`STALL_MS` in `src/speaker.ts`) is given up on: the voice turns itself off with
-  a note in the status bar and listening carries on. Off by default; it never reads out lines from
+  advancing for 8 s (`STALL_MS` in `src/speaker.ts`) is given up on: that line is skipped with a
+  note in the status bar and listening carries on. After three failures in a row the voice turns
+  itself off. Off by default; it never reads out lines from
   before you turned it on.
   Settings has a **Voice** choice (`VOICE_STYLES` in `server/speak.ts`): **Soft** (default; calm
   female voice, high stability, slightly slower, no speaker boost), **Warm** (calm voice, a bit
@@ -97,7 +108,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = you, `s` = class; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `refresh`, `refresh_failed`, `voice_error`
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `voice_error`
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
   pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
   shows ⚑ afterwards.
