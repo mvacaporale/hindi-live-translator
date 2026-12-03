@@ -58,6 +58,14 @@ underneath.
   volume slider and a **Test voice** button. A preset voice your account can't use falls back to the
   default voice with the same gentle settings.
 
+- **Type English, hear it in Hindi.** The box under the captions (toggle it with the keyboard
+  button in the top bar) takes English you type; Enter or the arrow sends it to `POST /api/translate`
+  (`server/translate.ts`), a plain Gemini text call (`gemini-3.8-flash` with minimal thinking, or
+  `GEMINI_TEXT_MODEL`; falls back to `gemini-flash-latest`) told to use simple spoken Hindi for
+  children. The Hindi appears as a "You typed → हिंदी" caption and is always read aloud in the chosen
+  voice, even when "Speak Hindi aloud" is off (the mic pauses while it speaks, as usual). Lines you
+  are speaking keep captioning while you type.
+
 ## Using it in class
 
 1. Open the site in Chrome on the laptop you cast from, enter the passcode once (it is remembered),
@@ -65,7 +73,7 @@ underneath.
 2. Put the window beside your slides, or press the **pop-out** button: it opens a small window that
    stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
    button is hidden where pop-out isn't supported (phones, the Android app).
-3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker,
+3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
    pause/play (or the `P` key), refresh and the gear. The dot's ring and the bar under the
    "You" chip follow the mic level. Settings is grouped into **Display** (layout, top bar, light/dark,
    romanized Hindi, showing the original), **Listening** (always listening or push-to-talk, mic

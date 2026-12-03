@@ -18,12 +18,14 @@ export interface Entry {
   src: string; // what was said
   tr: string; // the translation
   live: boolean; // still being spoken / translated
+  typed?: boolean; // typed into the "type to say it" box, not heard by the mic
 }
 
 export type TranscriptEvent =
   | { type: 'input'; lane: Lane; text: string }
   | { type: 'output'; lane: Lane; text: string }
   | { type: 'turn'; lane: Lane }
+  | { type: 'typed'; src: string; tr: string } // typed English and its Hindi, added as your line
   | { type: 'clear' };
 
 interface LaneState {
@@ -76,6 +78,11 @@ function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
 
 export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptState {
   if (ev.type === 'clear') return initialState();
+  if (ev.type === 'typed') {
+    // Goes after the finished lines; whatever the mic is hearing right now stays live below it.
+    const entry: Entry = { id: state.nextId, who: 't', src: tidy(ev.src), tr: tidy(ev.tr), live: false, typed: true };
+    return { ...state, entries: [...state.entries, entry].slice(-MAX_ENTRIES), nextId: state.nextId + 1 };
+  }
   const lanes = { hi: { ...state.lanes.hi }, en: { ...state.lanes.en } };
   const lane = lanes[ev.lane];
   let { entries, nextId } = state;

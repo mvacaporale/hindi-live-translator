@@ -100,7 +100,7 @@ export class LaneTracker {
   constructor(private out: (r: LaneRecord) => void, private now = () => Date.now()) {}
 
   on(ev: TranscriptEvent) {
-    if (ev.type === 'clear') return;
+    if (ev.type === 'clear' || ev.type === 'typed') return; // typed lines are logged as lines, not lanes
     const c = this.cur[ev.lane];
     if (ev.type === 'turn') {
       if (!c) return;

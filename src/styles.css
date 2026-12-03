@@ -130,4 +130,15 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .flagact .go{border:0;background:var(--t);color:#fff}
 #usageDl{align-self:flex-start;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 .usageinfo{font-weight:500}
+/* Type English, speak it in Hindi: a box under the captions, toggled by the keyboard button. */
+#typeBtn[aria-pressed=true]{color:var(--tname);border-color:var(--t)}
+.compose{display:none;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--line);flex:none;background:var(--bg)}
+.app.type-on .compose{display:flex}
+.compose input{flex:1;font-size:16px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.compose .send{flex:none;width:42px;border:0;border-radius:10px;background:var(--t);color:#fff;display:grid;place-items:center;cursor:pointer}
+.compose .send svg{width:20px;height:20px}
+.app.typing .compose input{opacity:.6}
+.app.typing .compose .send{animation:pulse .6s infinite alternate}
+.app[data-layout=bottom] .compose{grid-column:2;border-top:1px solid var(--line)}
+.app[data-layout=bottom] .ph{grid-row:span 2}
 [hidden]{display:none!important}
