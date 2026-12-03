@@ -154,6 +154,13 @@ describe('UsageLog', () => {
     expect(store.v).toBe('[]');
   });
 
+  it('hands over unsent events for a download when no database is connected', () => {
+    const log = new UsageLog(vi.fn(), memStore());
+    log.newSession();
+    log.add('flag', { note: 'पानी' });
+    expect(log.unsent().map((e) => e.kind)).toEqual(['flag']);
+  });
+
   it('survives a corrupt saved queue', () => {
     expect(new UsageLog(vi.fn(), memStore('{nope')).pending).toBe(0);
   });
