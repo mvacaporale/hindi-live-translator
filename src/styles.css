@@ -1,4 +1,4 @@
-/* Same look as the approved mockup: indigo = you, marigold = the class. */
+/* Same look as the approved mockup: indigo = English lines, marigold = Hindi lines. */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{font:16px/1.5 Mukta,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
@@ -46,7 +46,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .pill{flex:1;position:relative;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;background:var(--card);border:1.5px solid transparent;font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill svg{width:16px;height:16px;flex:none}
 .pill.on.t{border-color:var(--t);color:var(--tname)}.pill.on.s{border-color:var(--s);color:var(--ink)}
-/* Mic level: a thin bar along the bottom of the You chip. */
+/* Mic level: a thin bar along the bottom of the English chip. */
 .pill .lvl{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--lvl,0)*100%);background:#2fbf71;transition:width .08s}
 .app[data-bar=minimal] .srcs{display:none}
 .app[data-bar=minimal][data-live=t] .status{color:var(--tname)}

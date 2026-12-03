@@ -10,7 +10,7 @@ import { summarize } from '../server/usageSummary';
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
   layout: 'side' | 'bottom' | 'card';
-  bar: 'compact' | 'minimal'; // top bar style; Minimal drops the You/Class chips
+  bar: 'compact' | 'minimal'; // top bar style; Minimal drops the English/हिंदी chips
   size: 's' | 'm' | 'l';
   theme: 'light' | 'dark';
   mic: 'auto' | 'ptt';
@@ -114,8 +114,9 @@ function entryEl(e: Entry): HTMLElement {
   const who = document.createElement('div');
   who.className = 'who';
   const name = document.createElement('b');
-  name.textContent = e.who === 't' ? 'You' : 'Class';
-  who.append(name, e.typed ? ' typed → हिंदी' : e.who === 't' ? ' English → हिंदी' : ' हिंदी → English');
+  // Lines are labelled by language, not by who spoke: English is shown in Hindi, Hindi in English.
+  name.textContent = e.typed ? 'Typed' : e.who === 't' ? 'English' : 'हिंदी';
+  who.append(name, e.who === 't' ? ' → हिंदी' : ' → English');
   div.append(who);
   const hiOut = e.who === 't';
   const src = p('src', e.src + (e.live && !e.tr ? ' …' : ''), hiOut ? 'en' : 'hi');
@@ -233,9 +234,9 @@ const LABEL: Record<Status, string> = {
 let note = ''; // a short message that briefly replaces the status
 function showStatus() {
   const s = (app.dataset.status as Status) || 'idle';
-  const who = app.dataset.live === 't' ? 'You' : app.dataset.live === 's' ? 'Class' : '';
-  // The Minimal bar has no You/Class chips, so the status says who is talking.
-  $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `${who} speaking` : LABEL[s]);
+  const who = app.dataset.live === 't' ? 'English' : app.dataset.live === 's' ? 'Hindi' : '';
+  // The Minimal bar has no language chips, so the status says which language is being heard.
+  $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `Hearing ${who}` : LABEL[s]);
 }
 function setStatus(s: Status, detail?: string) {
   if (!demo) log('status', detail ? { status: s, detail } : { status: s });

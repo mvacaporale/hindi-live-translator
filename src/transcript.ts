@@ -10,7 +10,7 @@
 import type { Lane } from '../server/liveConfig';
 
 export type { Lane };
-export type Who = 't' | 's'; // teacher (you) or students (class)
+export type Who = 't' | 's'; // an English line (shown in Hindi) or a Hindi line (shown in English); the panel labels lines by language, not by who spoke
 
 export interface Entry {
   id: number;
