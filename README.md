@@ -76,8 +76,9 @@ underneath.
 
 - **Type English, hear it in Hindi.** The box under the captions (toggle it with the keyboard
   button in the top bar) takes English you type; Enter or the arrow sends it to `POST /api/translate`
-  (`server/translate.ts`), a plain Gemini text call (`gemini-3.8-flash` with minimal thinking, or
-  `GEMINI_TEXT_MODEL`; falls back to `gemini-flash-latest`) told to use simple spoken Hindi for
+  (`server/translate.ts`), a plain Gemini text call on API `v1beta` (tries `GEMINI_TEXT_MODEL` or
+  `gemini-3.8-flash`, then `gemini-2.5-flash`, then `gemini-flash-latest`, with minimal thinking, and remembers
+  the one that answers) told to use simple spoken Hindi for
   children. The Hindi appears as a "Typed → हिंदी" caption and is always read aloud in the chosen
   voice, even when "Speak Hindi aloud" is off (the mic pauses while it speaks, as usual). Lines you
   are speaking keep captioning while you type.

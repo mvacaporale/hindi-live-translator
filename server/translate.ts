@@ -7,9 +7,10 @@ export interface TranslateEnv extends TokenEnv {
   GEMINI_TEXT_MODEL?: string;
 }
 
-// A fast Flash model; if it is unavailable the call falls back to Google's moving Flash alias.
+// Fast Flash models, tried in order until one answers. The SDK defaults to API v1, where newer
+// and alias model ids 404, so calls go to v1beta. The model that worked is remembered.
 export const TEXT_MODEL = 'gemini-3.8-flash';
-export const FALLBACK_MODEL = 'gemini-flash-latest';
+export const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest'];
 export const MAX_CHARS = 500;
 export const INSTRUCTION =
   'You translate what a teacher types in English into Hindi, to be read aloud to Hindi-speaking ' +
@@ -19,24 +20,35 @@ export const INSTRUCTION =
 
 export type TranslateText = (apiKey: string, text: string, model: string) => Promise<string>;
 
+// Least thinking each model family accepts; a model that refuses it is retried without.
+const fastThinking = (m: string) => (/gemini-2\./.test(m) ? { thinkingBudget: 0 } : { thinkingLevel: ThinkingLevel.MINIMAL });
+
+let working: string | undefined;
+
 export const geminiTranslate: TranslateText = async (apiKey, text, model) => {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   const run = (m: string, fast: boolean) => ai.models.generateContent({
     model: m,
     contents: text,
-    config: {
-      systemInstruction: INSTRUCTION,
-      temperature: 0.2,
-      ...(fast ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } } : {}),
-    },
+    config: { systemInstruction: INSTRUCTION, temperature: 0.2, ...(fast ? { thinkingConfig: fastThinking(m) } : {}) },
   });
-  let r;
-  try {
-    r = await run(model, true);
-  } catch {
-    r = await run(FALLBACK_MODEL, false); // model retired or thinking level not accepted
+  const models = [...new Set([working, model, ...FALLBACK_MODELS].filter((m): m is string => !!m))];
+  const errors: string[] = [];
+  for (const m of models) {
+    for (const fast of [true, false]) {
+      try {
+        const r = await run(m, fast);
+        working = m;
+        return r.text ?? '';
+      } catch (e) {
+        const msg = (e as Error).message;
+        errors.push(`${m}: ${msg.slice(0, 160)}`);
+        if (/not.?found|404/i.test(msg)) break; // no such model: next one
+        if (/permission|api key|401|403|quota|429/i.test(msg)) throw e; // same for every model
+      }
+    }
   }
-  return r.text ?? '';
+  throw new Error(errors.join(' | '));
 };
 
 export interface TranslateResult {
