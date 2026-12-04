@@ -8,6 +8,7 @@
 // long translation is cut at a sentence end so captions don't grow into a wall of text.
 
 import type { Lane } from '../server/liveConfig';
+import { romanize } from './romanize';
 
 export type { Lane };
 export type Who = 't' | 's'; // an English line (shown in Hindi) or a Hindi line (shown in English); the panel labels lines by language, not by who spoke
@@ -43,7 +44,8 @@ export interface TranscriptState {
 }
 
 const MAX_ENTRIES = 30;
-export const SPLIT_CHARS = 160;
+// Long enough that one person's turn usually stays one line (shorter cut people off mid-thought).
+export const SPLIT_CHARS = 280;
 
 const LANES: Lane[] = ['hi', 'en'];
 const emptyLane = (): LaneState => ({ input: '', output: '', heard: '', peer: '', claimed: false });
@@ -84,6 +86,23 @@ function mostlyLatin(s: string): boolean {
   return (s.match(/\p{Script=Latin}/gu) || []).length >= letters / 2;
 }
 
+const words = (s: string) => s.toLowerCase().match(/\p{L}+/gu) || [];
+
+// Whether a romanized Hindi output just spells out what was heard: most of its words (matched on
+// their first three letters, since spellings vary) are in the heard text.
+function sameWords(roman: string, heard: string): boolean {
+  const out = words(roman);
+  if (out.length < 3) return false;
+  const seen = new Set(words(heard).map((w) => w.slice(0, 3)));
+  return out.filter((w) => seen.has(w.slice(0, 3))).length / out.length >= 0.6;
+}
+
+// Common Hindi words that aren't English words; two or more mean Latin-letter text is romanized Hindi.
+const HINDI_WORDS = new Set(['hai', 'hain', 'kya', 'nahi', 'nahin', 'naheen', 'toh', 'mein', 'main', 'aap', 'hum', 'ham', 'yeh', 'ye', 'woh', 'wo', 'kar', 'karo', 'karna', 'tha', 'thi', 'bhi', 'ka', 'ki', 'ke', 'ko', 'se', 'ho', 'accha', 'acha', 'theek', 'thik', 'bahut', 'kaise', 'kyun', 'kyon', 'matlab', 'wala', 'wali', 'aur', 'lekin', 'samajh', 'batao', 'dekho', 'haan', 'ji']);
+function romanHindi(s: string): boolean {
+  return mostlyLatin(s) && words(s).filter((w) => HINDI_WORDS.has(w)).length >= 2;
+}
+
 // Despite echoTargetLanguage: false, a lane sometimes "translates" words already in its target
 // language. That is not a translation, so it must not claim the line; the other lane's should.
 // Judged by what this lane itself heard since its last line end (`heard`), which the other lane
@@ -93,15 +112,23 @@ function mostlyLatin(s: string): boolean {
 // The into-Hindi lane also mishears the class: kids' Hindi comes back as Spanish with some Hindi
 // mixed in, and gets "translated" into Hindi as if you had said it. So it is an echo too when a
 // fair part of what it heard was Hindi, or when the other lane heard Hindi over the same stretch
-// and is translating it (or just did).
+// and is translating it (or just did). Hindi can also be heard in Latin letters ("to iski practice
+// kar lena"); then its "translation" is the same words in Devanagari, which is an echo too.
 function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
   const me = lanes[l], them = lanes[other(l)];
-  if (scriptLang(me.heard || me.input || them.input) === l) return true;
-  if (l !== 'hi') return false;
+  const heard = me.heard || me.input || them.input;
+  if (l === 'en') {
+    // Hindi heard in Latin letters ("aap kya kar rahe ho") is still Hindi, and its English is a
+    // real translation, not an echo of the words heard.
+    if (romanHindi(heard) && !sameWords(tidy(me.output), heard)) return false;
+    return scriptLang(heard) === 'en';
+  }
+  if (scriptLang(heard) === l) return true;
   // A "You" line needs English, which is written in Latin letters. Class Hindi heard as Japanese
   // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
   if (!mostlyLatin(me.heard || me.input || them.input)) return true;
   if (hindiShare(me.heard) >= 0.2) return true;
+  if (sameWords(romanize(tidy(me.output)), me.heard || me.input)) return true;
   return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
 }
 

@@ -39,11 +39,12 @@ vi.mock('@google/genai', async (original) => ({
 }));
 
 let sendMic: () => void = () => {};
+let micRms = 0.1;
 const open = () => made.filter((s) => !s.closed);
 const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
 
 async function startTranslator() {
-  const { Translator, ROTATE_MS, SILENCE_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
+  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
   const traces: string[] = [];
@@ -55,7 +56,7 @@ async function startTranslator() {
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, ROTATE_MS, SILENCE_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
+  return { t, events, status, traces, ROTATE_MS, SILENCE_MS, HOLD_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -73,7 +74,7 @@ describe('Translator session refresh', () => {
     });
     vi.stubGlobal('AudioWorkletNode', class {
       port: { onmessage?: (e: { data: { pcm: ArrayBuffer; rms: number } }) => void } = {};
-      constructor() { sendMic = () => this.port.onmessage?.({ data: { pcm: new ArrayBuffer(8), rms: 0.1 } }); }
+      constructor() { sendMic = () => this.port.onmessage?.({ data: { pcm: new ArrayBuffer(8), rms: micRms } }); }
     });
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:worklet');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -120,6 +121,24 @@ describe('Translator session refresh', () => {
     expect(events.at(-1)).toEqual({ type: 'turn', lane: 'hi' });
     expect(hi.closed).toBe(true);
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+  });
+
+  it('keeps a line open while the mic still hears a voice, but not forever', async () => {
+    const { events, SILENCE_MS, HOLD_MS } = await startTranslator();
+    const hi = made.find((s) => s.lane === 'hi')!;
+    micRms = 0.005; // quiet room sets the noise floor
+    for (let i = 0; i < 10; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    says(hi, 'शब्द');
+    micRms = 0.1; // still talking, but no new words come back for a while
+    for (let i = 0; i < 20; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(events.filter((e) => e.type === 'turn')).toHaveLength(0);
+    for (let i = 0; i < (HOLD_MS - 2000) / 100 + 2; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(events.filter((e) => e.type === 'turn')).toHaveLength(1); // HOLD_MS without words ends it
+    micRms = 0.005;
+    says(hi, 'और');
+    for (let i = 0; i < SILENCE_MS / 100 + 2; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(events.filter((e) => e.type === 'turn')).toHaveLength(2); // a real pause ends it on time
+    micRms = 0.1;
   });
 
   it('ignores anything a replaced session still sends', async () => {

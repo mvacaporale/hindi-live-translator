@@ -22,7 +22,15 @@ export interface TranslatorHooks {
 const SAMPLE_RATE = 16000;
 const LANES: Lane[] = ['hi', 'en'];
 // Live Translate streams without clear turn ends, so a pause this long ends the caption line.
+// The pause is judged by the mic, not only by the transcripts: Gemini's transcripts can stall for
+// over a second while someone is still talking, which used to cut their line in two. While the
+// mic still hears a voice the line stays open, for up to HOLD_MS without any new words (so a
+// noisy room can't hold a line open forever).
 export const SILENCE_MS = 1100;
+export const HOLD_MS = 4000;
+// A 100 ms block counts as voice when it is clearly louder than the room's background noise.
+const VOICE_MIN_RMS = 0.01;
+const VOICE_OVER_FLOOR = 2.5;
 // A Live session remembers all the audio it has heard, and Live Translate gets slower and less
 // accurate as that grows. So every few minutes both lanes are swapped for fresh sessions, at a
 // moment when nobody is mid-sentence. The replacements are connected first, so nothing is missed.
@@ -77,6 +85,9 @@ export class Translator {
   private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
+  private lastWords: Partial<Record<Lane, number>> = {}; // when each lane last sent words
+  private lastVoice = 0; // when the mic last heard a voice
+  private noiseFloor = VOICE_MIN_RMS;
   private fresh: Partial<Record<Lane, Session>> = {}; // connected replacements waiting for a quiet moment
   private rotateAt = 0; // when the sessions are next due to be replaced
   private rotating = false;
@@ -155,6 +166,9 @@ export class Translator {
   private onAudio(pcm: ArrayBuffer, rms: number) {
     if (this.paused || this.held) { this.hooks.onLevel(0); return; }
     this.hooks.onLevel(rms);
+    // The floor follows the quietest recent level: it drops at once and creeps back up slowly.
+    this.noiseFloor = Math.max(VOICE_MIN_RMS / 4, Math.min(rms, this.noiseFloor * 1.01));
+    if (rms > Math.max(VOICE_MIN_RMS, this.noiseFloor * VOICE_OVER_FLOOR)) this.lastVoice = Date.now();
     const data = toBase64(pcm);
     for (const s of Object.values(this.sessions)) {
       s?.sendRealtimeInput({ audio: { data, mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
@@ -258,9 +272,21 @@ export class Translator {
     if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
     if (c?.turnComplete) this.endLine(lane);
     else if (heard || said) {
-      clearTimeout(this.silence[lane]);
-      this.silence[lane] = setTimeout(() => this.endLine(lane), SILENCE_MS);
+      this.lastWords[lane] = Date.now();
+      this.waitForPause(lane, SILENCE_MS);
     }
+  }
+
+  // Ends the line once nobody has spoken for SILENCE_MS, checked against the mic as well as the words.
+  private waitForPause(lane: Lane, ms: number) {
+    clearTimeout(this.silence[lane]);
+    this.silence[lane] = setTimeout(() => {
+      const now = Date.now();
+      const voiceLeft = this.lastVoice + SILENCE_MS - now;
+      const holdLeft = (this.lastWords[lane] ?? 0) + HOLD_MS - now;
+      if (voiceLeft > 0 && holdLeft > 0) this.waitForPause(lane, Math.min(voiceLeft, holdLeft));
+      else this.endLine(lane);
+    }, ms);
   }
 
   private endLine(lane: Lane) {
