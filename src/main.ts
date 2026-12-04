@@ -4,7 +4,7 @@ import { romanize } from './romanize';
 import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
-import { FLUSH_MS, LaneTracker, UsageLog } from './usage';
+import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
 import { DECKS, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 
@@ -491,10 +491,11 @@ async function copyUsage() {
   try {
     if (!box.value) {
       info.textContent = 'Getting the log…';
-      const body = await fetchUsage(1); // last 24 hours: a pasted 30-day log gets cut off in chat
+      // Only the newest sessions that fit: a chat cuts off a long paste.
+      const body = { days: 1, ...recentForPaste(await fetchUsage(1)) };
       box.value = JSON.stringify(body);
       box.hidden = false;
-      info.textContent = `${body.sessions.length} sessions, ${body.events.length} events`;
+      info.textContent = `Latest ${body.sessions.length} session${body.sessions.length === 1 ? '' : 's'}, ${body.events.length} events`;
     }
     box.select();
     let ok = false;

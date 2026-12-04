@@ -125,3 +125,21 @@ export class LaneTracker {
     }
   }
 }
+
+// A chat cuts off long pastes, so "Copy" keeps only the newest sessions that fit in maxChars
+// (at least the newest one, whatever its size). Sessions and events stay oldest first.
+export const PASTE_CHARS = 20_000;
+export function recentForPaste<S extends { sid: string }, E extends { sid: string }>(
+  body: { sessions: S[]; events: E[] }, maxChars = PASTE_CHARS,
+): { sessions: S[]; events: E[] } {
+  const keep: S[] = [];
+  let size = 0;
+  for (const s of [...body.sessions].reverse()) {
+    const n = JSON.stringify(s).length + JSON.stringify(body.events.filter((e) => e.sid === s.sid)).length;
+    if (keep.length && size + n > maxChars) break;
+    keep.unshift(s);
+    size += n;
+  }
+  const ids = new Set(keep.map((s) => s.sid));
+  return { sessions: keep, events: body.events.filter((e) => ids.has(e.sid)) };
+}
