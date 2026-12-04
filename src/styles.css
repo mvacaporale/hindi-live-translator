@@ -137,20 +137,19 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 /* Presentation mode: slides (an iframe) beside or below the captions; see src/present.ts. */
 .stage{height:100%;display:flex}
 .stage>.app{flex:1}
-.deckwrap{flex:1;min-height:0;background:#000}
-.deckwrap iframe{display:block;width:100%;height:100%;border:0}
-.stage.presenting:is([data-pl=beside],[data-pl=left])>.app{flex:none;width:clamp(320px,32%,480px);border-left:1px solid var(--line)}
+.deckwrap{flex:1;min-height:0;min-width:0;background:#000;position:relative;overflow:hidden}
+/* Sized and scaled by fitDeck() in main.ts so a small box still shows the whole slide. */
+.deckwrap iframe{position:absolute;top:0;left:0;display:block;width:100%;height:100%;border:0;transform-origin:0 0}
+.stage.presenting:is([data-pl=beside],[data-pl=left])>.app{flex:none;width:33.34%;min-width:250px;border-left:1px solid var(--line)}
+/* A third of a small screen is narrow: the top bar wraps onto a second row instead of clipping. */
+.stage.presenting:is([data-pl=beside],[data-pl=left]) .ptop{flex-wrap:wrap;row-gap:4px}
+.stage.presenting:is([data-pl=beside],[data-pl=left]) .status{min-width:100px}
 .stage.presenting[data-pl=left]{flex-direction:row-reverse}
 .stage.presenting[data-pl=left]>.app{border-left:0;border-right:1px solid var(--line)}
 .stage.presenting[data-pl=below]{flex-direction:column}
 .stage.presenting[data-pl=below]>.app{flex:none;height:clamp(170px,27%,300px);border-top:1px solid var(--line)}
-/* Phone: the caption panel takes about half the width beside the slides; its top bar wraps. */
-@media(max-width:760px){
-  .stage.presenting[data-pl=below]>.app{height:46%}
-  .stage.presenting:is([data-pl=beside],[data-pl=left])>.app{width:50%}
-  .stage.presenting:is([data-pl=beside],[data-pl=left]) .ptop{flex-wrap:wrap;row-gap:4px}
-  .stage.presenting:is([data-pl=beside],[data-pl=left]) .status{flex:1 0 calc(100% - 24px)}
-}
+@media(max-width:760px){.stage.presenting[data-pl=below]>.app{height:46%}}
+
 #presentBtn[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
 .app:not(.present-on) .presentopts{display:none}
 .presentopts{display:flex;flex-direction:column;gap:14px}
