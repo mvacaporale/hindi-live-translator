@@ -5,7 +5,7 @@ import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent 
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
-import { DECKS, deckSource, isSlideKey, type DeckFile } from './present';
+import { DECKS, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 
 // ---- settings (defaults are the picks from the mockup) ----
@@ -366,6 +366,14 @@ function loadDeck() {
   if ('srcdoc' in s) { deckFrame.removeAttribute('src'); deckFrame.srcdoc = s.srcdoc; }
   else { deckFrame.removeAttribute('srcdoc'); deckFrame.src = s.src; }
 }
+// Lay the deck out at a laptop-like size and scale it down to fit its box (src/present.ts).
+function fitDeck() {
+  const box = $('deckWrap'), k = deckScale(box.clientWidth, box.clientHeight);
+  Object.assign(deckFrame.style, {
+    width: `${box.clientWidth * k}px`, height: `${box.clientHeight * k}px`, transform: k > 1 ? `scale(${1 / k})` : '',
+  });
+}
+new ResizeObserver(fitDeck).observe($('deckWrap'));
 // Inside the deck, P still pauses, and Space is push to talk (not next slide) in push-to-talk mode.
 deckFrame.addEventListener('load', () => {
   const doc = deckFrame.contentDocument;

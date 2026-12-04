@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DECKS, deckSource, isSlideKey } from '../src/present';
+import { DECKS, deckScale, deckSource, isSlideKey } from '../src/present';
 
 describe('presentation decks', () => {
   it('every bundled deck has its file in public/', () => {
@@ -19,4 +19,10 @@ describe('presentation decks', () => {
     expect(isSlideKey('PageDown')).toBe(true);
     expect(isSlideKey('p')).toBe(false);
   });
+});
+
+describe('deckScale', () => {
+  it('leaves a laptop-sized box alone', () => expect(deckScale(1280, 720)).toBe(1));
+  it('enlarges a phone-landscape box so the slide fits', () => expect(deckScale(560, 390)).toBeCloseTo(960 / 560));
+  it('copes with a hidden box', () => expect(deckScale(0, 0)).toBe(1));
 });

@@ -19,3 +19,12 @@ export function deckSource(id: string, file: DeckFile | null): { src: string } |
 // on to the deck, so the clicker or arrow keys keep working whichever side was last clicked.
 const SLIDE_KEYS = new Set(['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 export const isSlideKey = (key: string) => SLIDE_KEYS.has(key);
+
+// Decks are designed for a laptop-sized screen; in a small box (a phone in landscape) their big
+// fonts overflow and the top of a slide is cut off. So the deck is laid out at least this big and
+// scaled down to fit the box. Returns the factor to enlarge the iframe by (1 = no scaling).
+const DECK_MIN_W = 960, DECK_MIN_H = 600;
+export function deckScale(w: number, h: number): number {
+  if (w <= 0 || h <= 0) return 1;
+  return Math.max(1, DECK_MIN_W / w, DECK_MIN_H / h);
+}
