@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleLogRequest, handleUsageRequest, summarize, type StoredEvent, type UsageDb, type UsageEvent } from '../server/usage';
-import { LaneTracker, UsageLog, type SendResult, type UsageStore } from '../src/usage';
+import { LaneTracker, recentForPaste, UsageLog, type SendResult, type UsageStore } from '../src/usage';
 
 const env = { APP_PASSCODE: 'chai', DATABASE_URL: 'postgres://x' };
 const fakeDb = (rows: StoredEvent[] = []) => {
@@ -189,5 +189,21 @@ describe('LaneTracker', () => {
     t.on({ type: 'input', lane: 'en', text: 'कुछ' });
     t.on({ type: 'turn', lane: 'en' });
     expect(out.mock.calls[0][0]).toMatchObject({ heard: 'कुछ', said: '', firstSaidMs: null });
+  });
+});
+
+describe('recentForPaste', () => {
+  const big = 'x'.repeat(400);
+  const body = {
+    sessions: [{ sid: 'a' }, { sid: 'b' }, { sid: 'c' }],
+    events: [ev('line', { t: big }, undefined, 'a'), ev('line', { t: big }, undefined, 'b'), ev('line', { t: big }, undefined, 'c')],
+  };
+  it('keeps the newest sessions that fit, oldest first', () => {
+    const r = recentForPaste(body, 1100);
+    expect(r.sessions.map((s) => s.sid)).toEqual(['b', 'c']);
+    expect(r.events.map((e) => e.sid)).toEqual(['b', 'c']);
+  });
+  it('always keeps the newest session even when it alone is too big', () => {
+    expect(recentForPaste(body, 10).sessions.map((s) => s.sid)).toEqual(['c']);
   });
 });
