@@ -98,7 +98,7 @@ rather than scrolling to the small text under it.
 2. Put the window beside your slides, or press the **pop-out** button: it opens a small window that
    stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
    button is hidden where pop-out isn't supported (phones, the Android app).
-3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
+3. The top bar is one row: a status pill on the left and the buttons in one tray on the right: **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
    screen (presentation mode, below), pause/play (or the `P` key), new chat and the gear. The status says "Hearing English" or "Hearing
    Hindi" (in that side's colour) while a line is live, and the dot's ring follows the mic level.
    Settings is grouped into **Display** (layout, light/dark, romanized Hindi, showing the original),

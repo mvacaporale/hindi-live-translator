@@ -11,18 +11,23 @@ svg .fill{fill:currentColor;stroke:none}
 .app[data-theme=dark]{--bg:#11131c;--ink:#f4f5fa;--mute:#9aa0b4;--line:#2a2d3c;--card:#1a1d29;--tname:#8f9bff}
 .app[data-size=s]{--fs:22px}.app[data-size=m]{--fs:28px}.app[data-size=l]{--fs:36px}
 
-.ph{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
-.ptop{display:flex;align-items:center;gap:4px}
-.dot{width:10px;height:10px;border-radius:50%;background:#9aa0b4;flex:none;margin:0 2px 0 4px}
+.ph{display:flex;flex-direction:column;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);flex:none}
+.ptop{display:flex;align-items:center;gap:8px}
+/* Status: a pill on the left; the buttons sit together in one tray on the right. */
+.pill{flex:0 1 auto;display:flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 11px;border-radius:999px;background:var(--card)}
+.tools{margin-left:auto;flex:none;display:flex;align-items:center;gap:2px;padding:2px;border-radius:12px;background:var(--card)}
+.dot{width:9px;height:9px;border-radius:50%;background:#9aa0b4;flex:none}
 /* The dot's ring follows the mic level (--lvl, 0..1). */
 .app[data-status=listening] .dot{background:#2fbf71;box-shadow:0 0 0 calc(3px + var(--lvl,0)*5px) #2fbf7133;transition:box-shadow .08s}
 .app[data-status=connecting] .dot,.app[data-status=reconnecting] .dot{background:#f4a20c}
 .app[data-status=error] .dot{background:#e5484d}
-.status{flex:1;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.icon{flex:none;display:grid;place-items:center;width:32px;height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
-.icon svg{width:18px;height:18px}
+.status{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{flex:none;display:grid;place-items:center;width:34px;height:32px;padding:0;border-radius:10px;border:0;background:transparent;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;transition:background .12s}
+.icon:hover{background:var(--line)}
+@media(max-width:400px){.ptop{gap:6px}.pill{padding:0 10px 0 9px;gap:6px}.tools{gap:0}.icon{width:31px}.size{padding:0 6px}}
+.icon svg{width:19px;height:19px}
 /* Text size: one tap cycles S, M, L. */
-.size{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 7px;line-height:1}
+.size{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 8px;line-height:1}
 .size small{font-size:10px;color:var(--tname);align-self:flex-end;margin-bottom:9px}
 /* Pause shows two bars while listening and a play arrow while paused. */
 #pause .play,.app[data-status=paused] #pause .bars{display:none}
@@ -68,7 +73,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .app[data-layout=bottom]{display:grid;grid-template-columns:minmax(200px,26%) 1fr}
 .app[data-layout=bottom] .ph{border-bottom:0;border-right:1px solid var(--line);justify-content:center}
 .app[data-layout=bottom] .ptop{flex-wrap:wrap}
-.app[data-layout=bottom] .status{flex:1 0 calc(100% - 24px)}
 .app[data-layout=bottom] .feed{gap:6px;padding:10px 20px}
 .app[data-layout=bottom] .e:not(:nth-last-child(-n+2)),.app[data-layout=card] .e:not(:last-child){display:none}
 .app[data-layout=bottom] .e:not(:last-child){opacity:.55}
@@ -123,7 +127,7 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .usagebtns{display:flex;gap:8px;flex-wrap:wrap}
 #usageText{font:12px ui-monospace,monospace;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:6px}
 /* Type English, speak it in Hindi: a box under the captions, toggled by the keyboard button. */
-#typeBtn[aria-pressed=true]{color:var(--tname);border-color:var(--t)}
+#typeBtn[aria-pressed=true]{color:var(--tname);background:var(--bg);box-shadow:0 1px 2px #0002}
 .compose{display:none;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--line);flex:none;background:var(--bg)}
 .app.type-on .compose{display:flex}
 .compose input{flex:1;font-size:16px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
@@ -143,7 +147,7 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .stage.presenting:is([data-pl=beside],[data-pl=left])>.app{flex:none;width:33.34%;min-width:250px;border-left:1px solid var(--line)}
 /* A third of a small screen is narrow: the top bar wraps onto a second row instead of clipping. */
 .stage.presenting:is([data-pl=beside],[data-pl=left]) .ptop{flex-wrap:wrap;row-gap:4px}
-.stage.presenting:is([data-pl=beside],[data-pl=left]) .status{min-width:100px}
+.stage.presenting:is([data-pl=beside],[data-pl=left]) .pill{min-width:100px}
 .stage.presenting[data-pl=left]{flex-direction:row-reverse}
 .stage.presenting[data-pl=left]>.app{border-left:0;border-right:1px solid var(--line)}
 .stage.presenting[data-pl=below]{flex-direction:column}
@@ -154,4 +158,4 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .app:not(.present-on) .presentopts{display:none}
 .presentopts{display:flex;flex-direction:column;gap:14px}
 #deckOpen{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
-@media(max-width:400px){#popout{display:none}} /* keeps room for the status at phone width */
+@media(max-width:460px){#popout{display:none}} /* keeps room for the status at phone width */

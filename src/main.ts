@@ -171,7 +171,7 @@ function render() {
   if (!list.length) {
     const d = document.createElement('div');
     d.className = 'empty';
-    d.textContent = translator.isRunning || demo ? 'Listening… start talking.' : '';
+    d.textContent = app.dataset.status === 'paused' ? 'Paused. Tap play to resume.' : translator.isRunning || demo ? 'Listening… start talking.' : '';
     feed.replaceChildren(d);
   } else {
     feed.replaceChildren(...list.map(entryEl));
@@ -275,6 +275,7 @@ function showStatus() {
 function setStatus(s: Status, detail?: string) {
   if (!demo) log('status', detail ? { status: s, detail } : { status: s });
   app.dataset.status = s;
+  if (!frame) frame = requestAnimationFrame(render); // the empty panel's hint follows the status
   const label = s === 'paused' ? 'Resume listening (P)' : 'Pause listening (P)';
   $('pause').title = label;
   $('pause').setAttribute('aria-label', label);
