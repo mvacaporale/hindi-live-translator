@@ -143,7 +143,7 @@ anything not yet sent; demo mode never logs).
 **Connect the database (once):** Vercel → the project → Storage → Create Database → Neon
 (Postgres) → connect it to the project (it adds `DATABASE_URL`), then redeploy.
 
-**View it:** Settings → Usage log → **Download last 30 days** (or **Copy log**, for the Android app, which can't save downloads) saves a JSON file with a summary per
+**View it:** Settings → Usage log → **Download last 30 days** (or **Copy last 24 hours**, for the Android app, which can't save downloads; only a day so the paste isn't cut off in chat) saves a JSON file with a summary per
 session (minutes, lines by you/class, median time to first translated words, reconnects, errors,
 lines marked wrong) and every event. Before a database is connected it saves what is still waiting in that
 browser instead (`"source": "browser"`), so nothing is stuck there. `GET /api/usage?days=N` (header `x-passcode`) returns the
