@@ -24,10 +24,18 @@ underneath.
   lane's full setup (`server/liveConfig.ts`), target language included: with only the model locked,
   Gemini ignored the client's target language and translated everything into English. It runs as a Vercel function
   (`api/token.ts`) when deployed and inside the Vite dev server locally.
+- **Lines are labelled by language, not by speaker.** An English line is headed "English → हिंदी"
+  and a Hindi line "हिंदी → English", whoever said it (Michaelangelo's rule: English is treated as
+  the teacher, Hindi as the class, and the panel never claims to know who spoke). In the code and
+  the usage log `who: 't'` means an English line and `'s'` a Hindi line.
 - Romanized Hindi is done locally by a rule-based transliterator (`src/romanize.ts`), so it is
   casual spelling ("Sabse bada grah kaun sa hai?"), not a standard.
-- Sessions that drop (or get a `goAway`) reconnect on their own with a fresh token; after 5 drops
-  in a minute the panel stops and shows the error.
+- **Reconnecting.** Sessions that drop (or get a `goAway`) reconnect on their own with a fresh
+  token. Opening a session is given 12 s (`OPEN_TIMEOUT_MS`), then tried again with a short wait,
+  so a hung or failed request ("Failed to fetch" on class Wi-Fi) doesn't stop the panel. It only
+  stops and shows Start again when a lane can't be opened for 2 minutes (`GIVE_UP_MS`), when
+  sessions drop more than 12 times in a minute, or when the first connect after Start fails for
+  30 s. A wrong passcode is not retried.
 - **Sessions are refreshed every 3 minutes.** A Live session remembers all the audio it has heard,
   and translation gets slower and less accurate as that grows. So both lanes are swapped for new
   sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
@@ -38,25 +46,42 @@ underneath.
 - **Echoes are ignored.** Even with `echoTargetLanguage` off, a lane sometimes repeats words that
   are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
   caption logic judges the source language by script and drops a lane's output when it matches the
-  lane's own target, so the other lane's real translation claims the line.
+  lane's own target, so the other lane's real translation claims the line. Each lane is judged by
+  what it heard itself since its last line end, so a late answer after the other lane already took
+  the words (English heard as Russian, translated back to English) is dropped too, not shown as a
+  second line with no source. The into-Hindi lane also mishears the class's Hindi as Spanish and
+  "translates" it as if you had spoken; its line is dropped when a fair part of what it heard was
+  Hindi, or when the into-English lane heard Hindi over the same stretch and is translating it.
+  When the lanes disagree like that, the line goes to the class. A "You" line also needs the
+  into-Hindi lane to have heard mostly Latin letters: Hindi heard as Japanese is dropped.
 - **Updates.** The ↻ button in the top bar reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the button turns blue with a red dot.
 - **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
-  `language_code: "hi"`). The mic stops sending audio while it speaks so the panel doesn't
-  translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
+  `language_code: "hi"`). The mic stops sending audio while it speaks (not while the audio is
+  still being fetched) so the panel doesn't translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
   as the first chunk arrives (MediaSource), and the next line's audio is requested while the current
   one plays. Because the mic waits for the voice, a line whose audio doesn't arrive or stops
-  advancing for 8 s (`STALL_MS` in `src/speaker.ts`) is given up on: the voice turns itself off with
-  a note in the status bar and listening carries on. Off by default; it never reads out lines from
+  advancing for 8 s (`STALL_MS` in `src/speaker.ts`) is given up on: that line is skipped with a
+  note in the status bar and listening carries on. After three failures in a row the voice turns
+  itself off. Off by default; it never reads out lines from
   before you turned it on.
   Settings has a **Voice** choice (`VOICE_STYLES` in `server/speak.ts`): **Soft** (default; calm
   female voice, high stability, slightly slower, no speaker boost), **Warm** (calm voice, a bit
   faster), **Custom** (the cloned voice `iqMokyb1H60iIJ0NoSfi`, an ElevenLabs Instant Voice Clone), **Satyam** (a friend's voice, `m7eAJqWZ5ELoA8qyQxVw`) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
   volume slider and a **Test voice** button. A preset voice your account can't use falls back to the
   default voice with the same gentle settings.
+
+- **Type English, hear it in Hindi.** The box under the captions (toggle it with the keyboard
+  button in the top bar) takes English you type; Enter or the arrow sends it to `POST /api/translate`
+  (`server/translate.ts`), a plain Gemini text call on API `v1beta` (tries `GEMINI_TEXT_MODEL` or
+  `gemini-3.8-flash`, then `gemini-2.5-flash`, then `gemini-flash-latest`, with minimal thinking, and remembers
+  the one that answers) told to use simple spoken Hindi for
+  children. The Hindi appears as a "Typed → हिंदी" caption and is always read aloud in the chosen
+  voice, even when "Speak Hindi aloud" is off (the mic pauses while it speaks, as usual). Lines you
+  are speaking keep captioning while you type.
 
 ## Using it in class
 
@@ -65,11 +90,12 @@ underneath.
 2. Put the window beside your slides, or press the **pop-out** button: it opens a small window that
    stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
    button is hidden where pop-out isn't supported (phones, the Android app).
-3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker,
-   pause/play (or the `P` key), refresh and the gear. The status says "You speaking" or "Class
-   speaking" (in that side's colour) while a line is live, and the dot's ring follows the mic level. Settings is grouped into **Display** (layout, top bar, light/dark,
-   romanized Hindi, showing the original), **Listening** (always listening or push-to-talk, mic
-   choice) and **Voice** (its options appear once spoken Hindi is on).
+3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
+   pause/play (or the `P` key), refresh and the gear. The status says "Hearing English" or "Hearing
+   Hindi" (in that side's colour) while a line is live, and the dot's ring follows the mic level.
+   Settings is grouped into **Display** (layout, light/dark, romanized Hindi, showing the original),
+   **Listening** (always listening or push-to-talk, mic choice) and **Voice** (its options appear
+   once spoken Hindi is on).
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
@@ -77,13 +103,45 @@ The kids are in the room, so everything comes through one mic. A mic that picks 
 Try it without a mic or key at `/?demo`, which plays a scripted lesson through the same caption code.
 Add `?debug` to log every Gemini message to the browser console when something looks wrong.
 
+## Usage log (for improving accuracy)
+
+So accuracy and speed can be studied later, the panel keeps a usage log (`src/usage.ts`,
+`server/usage.ts`). **No audio is ever sent or stored**, only text and timings:
+
+- `start` (layout, mic mode, voice, build, browser) and `mic` (the mic's name), `end` when the page closes
+- `lane`: what each Gemini lane heard and said for each line, before the caption logic picks a
+  winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
+  words → first translated words) and `ms` (line length)
+- `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `voice_error`
+- `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
+  pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
+  shows ⚑ afterwards.
+
+Events queue in the browser (saved in localStorage, so offline time and a missing database lose
+nothing), and go to `POST /api/log` every 15 s. They are stored in a private Postgres table
+`usage_events (sid, t, kind, data jsonb)` when the Vercel project has `DATABASE_URL`; the table
+is created on first use. Without `DATABASE_URL` the endpoint answers 503 and the panel keeps the
+events and retries every 5 minutes. **Settings → Usage log** turns it off (which also drops
+anything not yet sent; demo mode never logs).
+
+**Connect the database (once):** Vercel → the project → Storage → Create Database → Neon
+(Postgres) → connect it to the project (it adds `DATABASE_URL`), then redeploy.
+
+**View it:** Settings → Usage log → **Download last 30 days** (or **Copy log**, for the Android app, which can't save downloads) saves a JSON file with a summary per
+session (minutes, lines by you/class, median time to first translated words, reconnects, errors,
+lines marked wrong) and every event. Before a database is connected it saves what is still waiting in that
+browser instead (`"source": "browser"`), so nothing is stuck there. `GET /api/usage?days=N` (header `x-passcode`) returns the
+same. Or query it in the Neon console, e.g.
+`select data->>'src', data->>'tr', data->>'note' from usage_events where kind = 'flag' order by t desc;`
+
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
 npm run dev            # http://localhost:5173
-npm test               # unit tests (transcript, romanizer, token and speak endpoints, speaker, translator)
+npm test               # unit tests (transcript, romanizer, token, speak and usage endpoints, speaker, translator, usage log)
 npm run build          # typecheck + production build
 ```
 
@@ -91,7 +149,7 @@ npm run build          # typecheck + production build
 
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
-`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for spoken Hindi also `ELEVENLABS_API_KEY`
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log `DATABASE_URL` (Neon, see above); for spoken Hindi also `ELEVENLABS_API_KEY`
 and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`)
 and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.

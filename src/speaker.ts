@@ -3,6 +3,7 @@
 // Audio is played as it streams in (MediaSource), and the next line's audio is requested while
 // the current one plays, so speech starts sooner without changing what is said.
 //
+// The mic is held only from the moment a line's audio has arrived, not while it is being fetched.
 // Because the mic is held while a line is spoken, a line that never finishes would freeze the
 // whole panel. So every wait here has a way out: audio that doesn't arrive or stops advancing for
 // STALL_MS is given up on and reported through onError.
@@ -14,6 +15,7 @@ export interface SpeakerHooks {
 }
 
 export const STALL_MS = 8000;
+const WAIT_HOLD_MS = 400;
 
 const canStream = () => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg');
 
@@ -43,23 +45,37 @@ export class Speaker {
     this.cancel?.();
   }
 
+  private on = false;
+  private speaking(on: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    this.hooks.onSpeaking(on);
+  }
+
   private async next() {
     const p = this.queue.shift();
     if (p === undefined) {
       this.busy = false;
-      this.hooks.onSpeaking(false);
+      this.speaking(false);
       return;
     }
     this.busy = true;
-    this.hooks.onSpeaking(true);
     const gen = this.gen;
+    // The mic is only held once there is audio to play. A slow request must not stop translation
+    // while it waits, so a hold left over from the previous line is let go after WAIT_HOLD_MS.
+    const letGo = setTimeout(() => { if (gen === this.gen) this.speaking(false); }, WAIT_HOLD_MS);
     try {
       const res = await new Promise<Response>((done, fail) => {
         const timer = setTimeout(() => fail(new Error('Speech took too long to start')), STALL_MS);
         p.then(done, fail).finally(() => clearTimeout(timer));
       });
-      if (gen === this.gen) await this.play(res, gen);
+      clearTimeout(letGo);
+      if (gen === this.gen) {
+        this.speaking(true);
+        await this.play(res, gen);
+      }
     } catch (e) {
+      clearTimeout(letGo);
       if (gen === this.gen) {
         this.queue = [];
         this.hooks.onError((e as Error).message);

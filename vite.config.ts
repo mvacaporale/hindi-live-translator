@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv } from 'vite';
 import { handleTokenRequest } from './server/token.ts';
 import { handleSpeakRequest } from './server/speak.ts';
+import { handleTranslateRequest } from './server/translate.ts';
+import { handleLogRequest, handleUsageRequest } from './server/usage.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -14,6 +16,36 @@ export default defineConfig(({ mode }) => {
             const pass = req.headers['x-passcode'];
             const lane = req.headers['x-lane'];
             const r = await handleTokenRequest(typeof pass === 'string' ? pass : null, typeof lane === 'string' ? lane : null, env);
+            res.statusCode = r.status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/log', async (req, res) => {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            const pass = req.headers['x-passcode'];
+            let body: unknown = {};
+            try { body = JSON.parse(raw); } catch { /* empty */ }
+            const r = await handleLogRequest(typeof pass === 'string' ? pass : null, body, env);
+            res.statusCode = r.status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/usage', async (req, res) => {
+            const pass = req.headers['x-passcode'];
+            const days = new URL(req.url || '', 'http://x').searchParams.get('days');
+            const r = await handleUsageRequest(typeof pass === 'string' ? pass : null, days, env);
+            res.statusCode = r.status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/translate', async (req, res) => {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            const pass = req.headers['x-passcode'];
+            let body: { text?: unknown } = {};
+            try { body = JSON.parse(raw); } catch { /* empty */ }
+            const r = await handleTranslateRequest(typeof pass === 'string' ? pass : null, body.text, env);
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));

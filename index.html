@@ -18,6 +18,9 @@
         <button type="button" class="icon" id="voice" title="Speak Hindi translations aloud" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
         </button>
+        <button type="button" class="icon" id="typeBtn" title="Type in English, speak it in Hindi" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+        </button>
         <button type="button" class="icon" id="pause" title="Pause listening (P)" aria-label="Pause listening">
           <svg viewBox="0 0 24 24"><path class="bars" d="M9 6v12M15 6v12"/><path class="play fill" d="M8 5.5v13l11-6.5z"/></svg>
         </button>
@@ -36,6 +39,13 @@
 
     <main class="feed" id="feed" aria-live="polite"></main>
 
+    <form class="compose" id="typeForm" autocomplete="off">
+      <input id="typeText" type="text" enterkeyhint="send" maxlength="500" placeholder="Type English, speak it in हिंदी" aria-label="Type English to say in Hindi">
+      <button type="submit" class="send" id="typeSend" title="Translate and speak (Enter)" aria-label="Translate and speak">
+        <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+
     <section class="start" id="start">
       <h1>Live translate</h1>
       <p>English and हिंदी captions for your class. Place this window beside your slides, or pop it out so it stays on top.</p>
@@ -43,6 +53,15 @@
       <button type="button" class="go" id="go">Start listening</button>
       <p class="err" id="err" hidden></p>
       <a href="?demo">Watch a demo instead</a>
+    </section>
+
+    <section class="flag" id="flag" hidden>
+      <h2>Mark this line as wrong</h2>
+      <p class="flagline" id="flagLine"></p>
+      <div class="seg" id="flagWhy">
+        <button type="button" data-v="translation">Translation</button><button type="button" data-v="heard">Misheard</button><button type="button" data-v="speaker">Wrong language</button></div>
+      <input id="flagNote" type="text" placeholder="What should it say? (optional)" autocomplete="off">
+      <div class="flagact"><button type="button" id="flagCancel">Cancel</button><button type="button" class="go" id="flagSave">Save</button></div>
     </section>
 
     <section class="settings" id="settings" hidden>
@@ -73,6 +92,12 @@
             <button type="button" data-v="soft">Soft</button><button type="button" data-v="warm">Warm</button><button type="button" data-v="clear">Clear</button><button type="button" data-v="custom">Custom</button><button type="button" data-v="satyam">Satyam</button></div></div>
           <div class="row"><span>Volume</span><div class="volrow"><input type="range" id="volume" min="0.2" max="1" step="0.05" aria-label="Voice volume"><button type="button" id="testVoice">Test voice</button></div></div>
         </div>
+      </div>
+
+      <h3>Usage log</h3>
+      <div class="group">
+        <label class="chk"><span>Save a usage log<small>Captions, timings and errors (never audio) go to your private database, to improve accuracy. Tap a caption to mark it wrong.</small></span><input type="checkbox" id="log"></label>
+        <div class="row"><div class="usagebtns"><button type="button" id="usageDl">Download last 30 days</button><button type="button" id="usageCopy">Copy log</button></div><small class="usageinfo" id="usageInfo"></small><textarea id="usageText" readonly hidden rows="4" aria-label="Usage log"></textarea></div>
       </div>
 
       <div class="actions">

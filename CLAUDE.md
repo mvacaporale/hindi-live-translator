@@ -5,19 +5,22 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 ## Stack
 - Vite + TypeScript, no framework. `@google/genai` in the browser for Gemini Live.
 - `src/translator.ts` (mic → 16 kHz PCM worklet → two Live Translate sessions, target `hi` and `en`;
-  both are swapped for fresh ones every `ROTATE_MS` at a pause, because long sessions get slow and inaccurate),
+  both are swapped for fresh ones every `ROTATE_MS` at a pause, because long sessions get slow and inaccurate;
+  class Wi-Fi is flaky, so every connect has a timeout and is retried, and the panel only stops after `GIVE_UP_MS` without a connection: never make a single failed request stop it),
   `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
-  the speaker), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
+  the speaker, unless `isEcho` says it only repeated or misheard its own target language; add a test from the usage log for every new mishearing pattern), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),
   `src/demo.ts` (`?demo` scripted lesson).
 - `server/liveConfig.ts` is each lane's Live setup, locked into its token and sent by the client (keep them identical). It also owns the `Lane` type (`hi` | `en`) that `src/` re-uses.
-- `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too. Voice presets (soft/warm/clear/custom/satyam; custom = the user's cloned voice, satyam = his friend's) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
+- `server/speak.ts` + `api/speak.ts` proxy ElevenLabs TTS for spoken Hindi; `src/speaker.ts` queues it and holds the mic while speaking. Every wait in the speaker needs a way out (`STALL_MS`), or a stuck line freezes translation too; the mic is held only once a line's audio has arrived, and one failed line is skipped (three in a row turn the voice off). Voice presets (soft/warm/clear/custom/satyam; custom = the user's cloned voice, satyam = his friend's) live in `VOICE_STYLES`; soft is the default because the kids asked for a softer voice.
 - `android/`: Kotlin WebView wrapper of the live site (mic grant, autoplay, screen on); `android.yml` builds it, publishes `android-v<run>` releases from `main` and runs an emulator mic check on PRs. Keep web changes working at phone width (~412 px portrait).
+- Usage log: `src/usage.ts` (`UsageLog` queue saved in localStorage, sent every 15 s; `LaneTracker` records each lane's raw heard/said + timing) → `POST /api/log` → `server/usage.ts` → Neon table `usage_events` when `DATABASE_URL` is set (503 otherwise; the client keeps the queue). `GET /api/usage?days=N` exports events + per-session summary. Tapping a finished caption flags it (`flag` event). Never send audio; logging must never break captions (swallow every failure). Use this data when working on accuracy or speed.
+- Type box: `server/translate.ts` + `api/translate.ts` (Gemini text call, English → spoken Hindi) → a `typed` event in `src/transcript.ts` (a finished "You" line) → `speaker.say` directly, so typed lines are spoken even with the voice setting off (`speakNew` skips them so they aren't said twice).
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
 ```bash
 npm install
-npm test      # vitest: transcript, romanizer, token and speak endpoints, speaker (fake audio element), translator (fake Gemini SDK)
+npm test      # vitest: transcript, translate endpoint, romanizer, token/speak/usage endpoints, speaker (fake audio element), translator (fake Gemini SDK), usage log
 npm run build
 npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```
@@ -27,5 +30,6 @@ npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 - Defaults in `src/main.ts` `DEFAULTS` are Michaelangelo's picks (side panel, M, light, always
   listening, romanized on, original on). Text size must stay a one-tap control in the top bar (the **Aa** button cycles S/M/L). The top bar must fit one row at 360 px wide.
 - UI changes: check `/?demo` in a headless browser at side (420×760), bottom (1280×250) and card sizes.
+- Captions are labelled by language ("English → हिंदी", "हिंदी → English"), never "You"/"Class": Michaelangelo's rule is that the language decides how a line is treated, not who spoke.
 - Export only what another file or a test imports.
 - Deploy = merge to `main` (Vercel Git-connected). Keep README.md current.

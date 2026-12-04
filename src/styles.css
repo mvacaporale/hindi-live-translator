@@ -1,4 +1,4 @@
-/* Same look as the approved mockup: indigo = you, marigold = the class. */
+/* Same look as the approved mockup: indigo = English lines, marigold = Hindi lines. */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{font:16px/1.5 Mukta,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
@@ -12,14 +12,14 @@ svg .fill{fill:currentColor;stroke:none}
 .app[data-size=s]{--fs:22px}.app[data-size=m]{--fs:28px}.app[data-size=l]{--fs:36px}
 
 .ph{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
-.ptop{display:flex;align-items:center;gap:6px}
+.ptop{display:flex;align-items:center;gap:4px}
 .dot{width:10px;height:10px;border-radius:50%;background:#9aa0b4;flex:none;margin:0 2px 0 4px}
 /* The dot's ring follows the mic level (--lvl, 0..1). */
 .app[data-status=listening] .dot{background:#2fbf71;box-shadow:0 0 0 calc(3px + var(--lvl,0)*5px) #2fbf7133;transition:box-shadow .08s}
 .app[data-status=connecting] .dot,.app[data-status=reconnecting] .dot{background:#f4a20c}
 .app[data-status=error] .dot{background:#e5484d}
-.status{flex:1;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.icon{flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
+.status{flex:1;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{flex:none;display:grid;place-items:center;width:32px;height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
 .icon svg{width:18px;height:18px}
 /* Text size: one tap cycles S, M, L. */
 .size{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 7px;line-height:1}
@@ -108,4 +108,29 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .actions button{flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+/* Usage log: tap a finished caption to flag it as wrong. */
+.e[data-id]{cursor:pointer}
+.e.flagged .who::after{content:" ⚑ marked wrong";color:#e5484d;font-weight:700}
+.flag{position:absolute;left:0;right:0;bottom:0;z-index:3;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 24px #0002;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;max-height:100%;overflow-y:auto}
+.flag h2{margin:0;font-size:17px}
+.flagline{margin:0;font-size:15px;color:var(--mute);overflow-wrap:anywhere;max-height:5.4em;overflow:hidden}
+.flag input{font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;box-sizing:border-box}
+.flagact{display:flex;gap:8px;justify-content:flex-end}
+.flagact button{padding:8px 18px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
+.flagact .go{border:0;background:var(--t);color:#fff}
+#usageDl,#usageCopy{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+.usageinfo{font-weight:500}
+.usagebtns{display:flex;gap:8px;flex-wrap:wrap}
+#usageText{font:12px ui-monospace,monospace;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:6px}
+/* Type English, speak it in Hindi: a box under the captions, toggled by the keyboard button. */
+#typeBtn[aria-pressed=true]{color:var(--tname);border-color:var(--t)}
+.compose{display:none;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--line);flex:none;background:var(--bg)}
+.app.type-on .compose{display:flex}
+.compose input{flex:1;font-size:16px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.compose .send{flex:none;width:42px;border:0;border-radius:10px;background:var(--t);color:#fff;display:grid;place-items:center;cursor:pointer}
+.compose .send svg{width:20px;height:20px}
+.app.typing .compose input{opacity:.6}
+.app.typing .compose .send{animation:pulse .6s infinite alternate}
+.app[data-layout=bottom] .compose{grid-column:2;border-top:1px solid var(--line)}
+.app[data-layout=bottom] .ph{grid-row:span 2}
 [hidden]{display:none!important}

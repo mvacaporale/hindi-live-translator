@@ -39,6 +39,74 @@ describe('transcript', () => {
     expect(liveEntry(s)).toMatchObject({ who: 's', src: 'क्या', live: true });
   });
 
+  it('drops a late echo after the other lane already claimed the words (real class log)', () => {
+    // You said it in English; the into-English lane heard it as Russian and "translated" it.
+    const s = run([
+      { type: 'input', lane: 'hi', text: "Let's see if this translation tool works." },
+      { type: 'input', lane: 'en', text: 'Давайте посмотрим, работает ли этот переводчик.' },
+      { type: 'output', lane: 'hi', text: 'देखते हैं कि यह अनुवाद उपकरण काम करता है या नहीं।' },
+      { type: 'turn', lane: 'hi' },
+      { type: 'output', lane: 'en', text: "Let's see if this translator works." },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toHaveLength(1);
+    expect(s.entries[0]).toMatchObject({ who: 't' });
+  });
+
+  it('still makes a class line when the late lane heard Hindi', () => {
+    const s = run([
+      { type: 'input', lane: 'hi', text: 'सही जवाब' },
+      { type: 'input', lane: 'en', text: 'सही जवाब' },
+      { type: 'output', lane: 'en', text: 'Right answer' },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's', src: 'सही जवाब', tr: 'Right answer' })]);
+  });
+
+  it('does not show the class as "You" when the into-Hindi lane mishears Hindi as Spanish (flagged in class)', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'नाहीतर मी तर अशीच बचपन' },
+      { type: 'output', lane: 'en', text: "Otherwise, I'm just like this since childhood" },
+      { type: 'input', lane: 'hi', text: 'Entonces, no, pero más puedo. No, no, no, no, no, no, no. ग्रीन का मतलब सही है, ग्रीन का मतलब' },
+      { type: 'output', lane: 'hi', text: 'तो, नहीं, लेकिन मैं और नहीं कर सकता।' },
+      { type: 'turn', lane: 'hi' },
+    ]);
+    expect(s.entries).toEqual([]);
+    expect(liveEntry(s)).toMatchObject({ who: 's', src: 'नाहीतर मी तर अशीच बचपन' });
+  });
+
+  it('makes one class line when a kid\'s words are heard as Hindi by one lane and English by the other', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'यू आर राइट?' },
+      { type: 'input', lane: 'hi', text: 'You are surprised?' },
+      { type: 'output', lane: 'en', text: "You're right?" },
+      { type: 'output', lane: 'hi', text: 'आप हैरान हैं?' },
+      { type: 'turn', lane: 'en' },
+      { type: 'turn', lane: 'hi' },
+    ]);
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's', tr: "You're right?" })]);
+  });
+
+  it('keeps your line when the other lane writes your English in Hindi letters but translates nothing', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'ओके गाइज़' },
+      { type: 'input', lane: 'hi', text: 'Okay, guys.' },
+      { type: 'output', lane: 'hi', text: 'ठीक है, दोस्तों।' },
+      { type: 'turn', lane: 'en' },
+      { type: 'turn', lane: 'hi' },
+    ]);
+    expect(s.entries).toEqual([expect.objectContaining({ who: 't', src: 'Okay, guys.' })]);
+  });
+
+  it('does not show the class as "You" when the into-Hindi lane hears Hindi as Japanese (class screenshot)', () => {
+    const s = run([
+      { type: 'input', lane: 'hi', text: '何で言わなかったの?いや、お前が言ったじゃん。バカ。' },
+      { type: 'output', lane: 'hi', text: 'क्यों नहीं बताया तुमने? नहीं, तुमने ही तो कहा था। बेवकूफ।' },
+    ]);
+    expect(liveEntry(s)?.who).not.toBe('t');
+    expect(reduce(s, { type: 'turn', lane: 'hi' }).entries).toEqual([]);
+  });
+
   it('cuts a long translation at a sentence end', () => {
     const long = 'This is a long sentence that keeps going. '.repeat(4).trim();
     const s = run([
@@ -113,5 +181,20 @@ describe('demo script through the transcript', () => {
     expect(s.entries.map((e) => e.who)).toEqual(['t', 's', 't', 's', 't', 's', 't']);
     expect(s.entries[1]).toMatchObject({ src: 'सबसे बड़ा ग्रह कौन सा है?', tr: 'Which planet is the biggest?' });
     expect(liveEntry(s)).toBeNull();
+  });
+});
+
+describe('typed lines', () => {
+  it('adds a finished "You" line that does not disturb what the mic is hearing', async () => {
+    const { initialState, reduce, visibleEntries } = await import('../src/transcript');
+    let s = initialState();
+    s = reduce(s, { type: 'input', lane: 'hi', text: 'Good morning' });
+    s = reduce(s, { type: 'typed', src: ' Open your books ', tr: 'अपनी किताबें खोलो' });
+    expect(s.entries).toEqual([{ id: 1, who: 't', src: 'Open your books', tr: 'अपनी किताबें खोलो', live: false, typed: true }]);
+    expect(s.lanes.hi.input).toBe('Good morning');
+    expect(visibleEntries(s).map((e) => e.live)).toEqual([false, true]);
+    s = reduce(s, { type: 'output', lane: 'hi', text: 'सुप्रभात' });
+    s = reduce(s, { type: 'turn', lane: 'hi' });
+    expect(s.entries[1]).toMatchObject({ id: 2, src: 'Good morning', tr: 'सुप्रभात' });
   });
 });

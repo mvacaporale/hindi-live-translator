@@ -10,7 +10,7 @@
 import type { Lane } from '../server/liveConfig';
 
 export type { Lane };
-export type Who = 't' | 's'; // teacher (you) or students (class)
+export type Who = 't' | 's'; // an English line (shown in Hindi) or a Hindi line (shown in English); the panel labels lines by language, not by who spoke
 
 export interface Entry {
   id: number;
@@ -18,17 +18,22 @@ export interface Entry {
   src: string; // what was said
   tr: string; // the translation
   live: boolean; // still being spoken / translated
+  typed?: boolean; // typed into the "type to say it" box, not heard by the mic
 }
 
 export type TranscriptEvent =
   | { type: 'input'; lane: Lane; text: string }
   | { type: 'output'; lane: Lane; text: string }
   | { type: 'turn'; lane: Lane }
+  | { type: 'typed'; src: string; tr: string } // typed English and its Hindi, added as your line
   | { type: 'clear' };
 
 interface LaneState {
-  input: string;
+  input: string; // words heard for the line in progress (cleared when the other lane claims them)
   output: string;
+  heard: string; // everything this lane heard since its own last line end; never cleared by the other lane
+  peer: string; // what the other lane heard over that same stretch
+  claimed: boolean; // the other lane finished a line from these words
 }
 
 export interface TranscriptState {
@@ -41,7 +46,7 @@ const MAX_ENTRIES = 30;
 export const SPLIT_CHARS = 160;
 
 const LANES: Lane[] = ['hi', 'en'];
-const emptyLane = (): LaneState => ({ input: '', output: '' });
+const emptyLane = (): LaneState => ({ input: '', output: '', heard: '', peer: '', claimed: false });
 
 export function initialState(): TranscriptState {
   return { entries: [], lanes: { hi: emptyLane(), en: emptyLane() }, nextId: 1 };
@@ -67,15 +72,46 @@ function scriptLang(s: string): Lane | null {
   return hi >= otherLetters ? 'hi' : 'en';
 }
 
-// Despite echoTargetLanguage: false, a lane sometimes repeats words already in its target
-// language (Hindi heard by the into-Hindi lane comes back as Hindi). That is not a translation,
-// so it must not claim the line; the other lane's real translation should.
+// How much of the text is Devanagari, 0..1.
+function hindiShare(s: string): number {
+  const letters = (s.match(/\p{L}/gu) || []).length;
+  return letters ? (s.match(/[\u0900-\u097F]/g) || []).length / letters : 0;
+}
+
+// English is written in Latin letters; text with no letters at all counts as fine.
+function mostlyLatin(s: string): boolean {
+  const letters = (s.match(/\p{L}/gu) || []).length;
+  return (s.match(/\p{Script=Latin}/gu) || []).length >= letters / 2;
+}
+
+// Despite echoTargetLanguage: false, a lane sometimes "translates" words already in its target
+// language. That is not a translation, so it must not claim the line; the other lane's should.
+// Judged by what this lane itself heard since its last line end (`heard`), which the other lane
+// never clears: a late answer after the other lane already took the words is still an echo
+// (English heard as Russian and translated back into English), not a second line with no source.
+//
+// The into-Hindi lane also mishears the class: kids' Hindi comes back as Spanish with some Hindi
+// mixed in, and gets "translated" into Hindi as if you had said it. So it is an echo too when a
+// fair part of what it heard was Hindi, or when the other lane heard Hindi over the same stretch
+// and is translating it (or just did).
 function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
-  return scriptLang(lanes[l].input || lanes[other(l)].input) === l;
+  const me = lanes[l], them = lanes[other(l)];
+  if (scriptLang(me.heard || me.input || them.input) === l) return true;
+  if (l !== 'hi') return false;
+  // A "You" line needs English, which is written in Latin letters. Class Hindi heard as Japanese
+  // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
+  if (!mostlyLatin(me.heard || me.input || them.input)) return true;
+  if (hindiShare(me.heard) >= 0.2) return true;
+  return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
 }
 
 export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptState {
   if (ev.type === 'clear') return initialState();
+  if (ev.type === 'typed') {
+    // Goes after the finished lines; whatever the mic is hearing right now stays live below it.
+    const entry: Entry = { id: state.nextId, who: 't', src: tidy(ev.src), tr: tidy(ev.tr), live: false, typed: true };
+    return { ...state, entries: [...state.entries, entry].slice(-MAX_ENTRIES), nextId: state.nextId + 1 };
+  }
   const lanes = { hi: { ...state.lanes.hi }, en: { ...state.lanes.en } };
   const lane = lanes[ev.lane];
   let { entries, nextId } = state;
@@ -85,11 +121,14 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
     entries = [...entries, { id: nextId++, who: whoForLane(l), src, tr: tidy(lanes[l].output), live: false }].slice(-MAX_ENTRIES);
     lanes[l] = emptyLane();
     // The other lane heard the same words; they belong to this line now.
-    lanes[other(l)] = { ...lanes[other(l)], input: '' };
+    lanes[other(l)] = { ...lanes[other(l)], input: '', claimed: true };
   };
 
   if (ev.type === 'input') {
     lane.input = appendPiece(lane.input, ev.text);
+    lane.heard = appendPiece(lane.heard, ev.text);
+    const o = lanes[other(ev.lane)];
+    o.peer = appendPiece(o.peer, ev.text);
   } else if (ev.type === 'output') {
     lane.output = appendPiece(lane.output, ev.text);
     if (lane.output.length >= SPLIT_CHARS && /[.?!।]\s*$/.test(lane.output)) {
@@ -115,7 +154,7 @@ export function liveEntry(state: TranscriptState): Entry | null {
     .map((l) => tidy(state.lanes[l].input))
     .sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  return { id: -1, who: /[\u0900-\u097F]/.test(longest) ? 's' : 't', src: longest, tr: '', live: true };
+  return { id: -1, who: /[\u0900-\u097F]/.test(longest) || !mostlyLatin(longest) ? 's' : 't', src: longest, tr: '', live: true };
 }
 
 export function visibleEntries(state: TranscriptState): Entry[] {
