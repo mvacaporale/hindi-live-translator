@@ -10,7 +10,6 @@ import { summarize } from '../server/usageSummary';
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
   layout: 'side' | 'bottom' | 'card';
-  bar: 'compact' | 'minimal'; // top bar style; Minimal drops the English/हिंदी chips
   size: 's' | 'm' | 'l';
   theme: 'light' | 'dark';
   mic: 'auto' | 'ptt';
@@ -23,7 +22,7 @@ interface Settings {
   log: boolean; // save a usage log (captions, timings, errors; never audio) to improve accuracy
   type: boolean; // show the "type in English, speak it in Hindi" box
 }
-const DEFAULTS: Settings = { layout: 'side', bar: 'compact', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -40,7 +39,7 @@ const app = $('app'), feed = $('feed');
 const demo = new URLSearchParams(location.search).has('demo');
 
 function applySettings() {
-  Object.assign(app.dataset, { layout: settings.layout, bar: settings.bar, size: settings.size, theme: settings.theme, mic: settings.mic });
+  Object.assign(app.dataset, { layout: settings.layout, size: settings.size, theme: settings.theme, mic: settings.mic });
   app.classList.toggle('rom-on', settings.rom);
   app.classList.toggle('orig-on', settings.orig);
   $('sizeLetter').textContent = settings.size.toUpperCase();
@@ -141,8 +140,6 @@ function render() {
   }
   if (atBottom) feed.scrollTop = feed.scrollHeight;
   const live = list.find((e) => e.live);
-  $('pt').classList.toggle('on', live?.who === 't');
-  $('ps').classList.toggle('on', live?.who === 's');
   app.dataset.live = live?.who ?? '';
   showStatus();
 }
@@ -235,8 +232,7 @@ let note = ''; // a short message that briefly replaces the status
 function showStatus() {
   const s = (app.dataset.status as Status) || 'idle';
   const who = app.dataset.live === 't' ? 'English' : app.dataset.live === 's' ? 'Hindi' : '';
-  // The Minimal bar has no language chips, so the status says which language is being heard.
-  $('status').textContent = note || (s === 'listening' && who && settings.bar === 'minimal' ? `Hearing ${who}` : LABEL[s]);
+  $('status').textContent = note || (s === 'listening' && who ? `Hearing ${who}` : LABEL[s]);
 }
 function setStatus(s: Status, detail?: string) {
   if (!demo) log('status', detail ? { status: s, detail } : { status: s });
@@ -454,7 +450,6 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     if (!b) return;
     (settings as unknown as Record<string, string>)[seg.dataset.key!] = b.dataset.v!;
     applySettings();
-    showStatus();
     if (seg.dataset.key === 'voiceStyle') speaker.stop();
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));

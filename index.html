@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
 </head>
 <body>
-  <div class="app" id="app" data-layout="side" data-size="m" data-theme="light" data-mic="auto" data-bar="compact">
+  <div class="app" id="app" data-layout="side" data-size="m" data-theme="light" data-mic="auto">
     <header class="ph">
       <div class="ptop">
         <i class="dot"></i><span class="status" id="status">Not started</span>
@@ -33,10 +33,6 @@
         <button type="button" class="icon" id="gear" title="Settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
         </button>
-      </div>
-      <div class="srcs">
-        <div class="pill t" id="pt"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>English<i class="lvl"></i></div>
-        <div class="pill s" id="ps"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2-5 5-5s5 2 5 5M11 19c0-3 2-5 5-5s5 2 5 5"/></svg>हिंदी</div>
       </div>
       <button type="button" class="ptt" id="ptt">Hold to talk <small>or hold Space</small></button>
     </header>
@@ -75,8 +71,6 @@
       <div class="group">
         <div class="row"><span>Layout</span><div class="seg" data-key="layout">
           <button type="button" data-v="side">Side panel</button><button type="button" data-v="bottom">Bottom</button><button type="button" data-v="card">Card</button></div></div>
-        <div class="row"><span>Top bar</span><div class="seg" data-key="bar">
-          <button type="button" data-v="compact">Compact</button><button type="button" data-v="minimal">Minimal</button></div></div>
         <div class="row"><span>Panel</span><div class="seg" data-key="theme">
           <button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
         <label class="chk"><span>Romanized Hindi</span><input type="checkbox" id="rom"></label>
