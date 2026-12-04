@@ -3,7 +3,8 @@
 A caption panel for teaching Hindi-speaking kids while casting your screen. It listens to the room,
 and every time someone speaks it shows the translation in large type: your English in Hindi
 (indigo), the kids' Hindi in English (marigold), with romanized Hindi and the original words
-underneath.
+underneath. When the newest line is too tall for the panel, the panel keeps its translation in view
+rather than scrolling to the small text under it.
 
 ## How it works
 
