@@ -370,6 +370,7 @@ function loadDeck() {
 deckFrame.addEventListener('load', () => {
   const doc = deckFrame.contentDocument;
   if (!doc) return;
+  doc.documentElement.setAttribute('translate', 'no'); // decks are bilingual too; no auto-translate
   doc.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).closest?.('input,textarea,select')) return;
     if (e.code === 'Space' && settings.mic === 'ptt') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) talk(true); }
