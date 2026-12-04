@@ -145,10 +145,29 @@ function entryEl(e: Entry): HTMLElement {
   return div;
 }
 
+// Scrolls to the newest line. When it is too tall for the panel (a long line in a narrow panel),
+// its translation is what matters, so the translation is kept in view rather than the small
+// original and romanized text under it.
+let autoTop = -1;
+function followLatest() {
+  const bottom = feed.scrollHeight - feed.clientHeight;
+  const tr = feed.lastElementChild?.querySelector<HTMLElement>('.tr');
+  let top = bottom;
+  if (tr) {
+    const feedTop = feed.getBoundingClientRect().top, r = tr.getBoundingClientRect();
+    const trTop = r.top - feedTop + feed.scrollTop - 24; // clear of the fade at the top
+    const trEnd = r.bottom - feedTop + feed.scrollTop + 8 - feed.clientHeight;
+    if (trTop < bottom) top = Math.max(trTop, trEnd); // the translation's newest words win if even it doesn't fit
+  }
+  feed.scrollTop = Math.max(0, Math.min(bottom, top));
+  autoTop = feed.scrollTop;
+}
+
 function render() {
   frame = 0;
   const list = visibleEntries(state);
-  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+  // Still following the newest line: at the bottom, or where followLatest last put it.
+  const following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60 || Math.abs(feed.scrollTop - autoTop) < 4;
   if (!list.length) {
     const d = document.createElement('div');
     d.className = 'empty';
@@ -157,7 +176,7 @@ function render() {
   } else {
     feed.replaceChildren(...list.map(entryEl));
   }
-  if (atBottom) feed.scrollTop = feed.scrollHeight;
+  if (following) followLatest();
   const live = list.find((e) => e.live);
   app.dataset.live = live?.who ?? '';
   showStatus();
@@ -228,7 +247,7 @@ async function sendTyped() {
     if (!r.ok || !body.hi) throw new Error(body.error || `Translation failed (${r.status})`);
     log('typed', { ms: Date.now() - t0 });
     emit({ type: 'typed', src: text, tr: body.hi });
-    feed.scrollTop = feed.scrollHeight;
+    autoTop = feed.scrollTop; // follow the typed line on the next render, even if scrolled up
     speaker.say(body.hi);
     box.value = '';
   } catch (e) {
