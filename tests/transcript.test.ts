@@ -63,6 +63,40 @@ describe('transcript', () => {
     expect(s.entries).toEqual([expect.objectContaining({ who: 's', src: 'सही जवाब', tr: 'Right answer' })]);
   });
 
+  it('does not make Hindi speech an English line when the into-Hindi lane hears it in Latin letters first', () => {
+    // The into-English lane heard Hindi but its translation is still on the way.
+    const s = run([
+      { type: 'input', lane: 'en', text: 'तो इसकी प्रैक्टिस कर लेना घर से' },
+      { type: 'input', lane: 'hi', text: 'To iski practice kar lena ghar se' },
+      { type: 'output', lane: 'hi', text: 'तो इसकी प्रैक्टिस घर से कर लेना' },
+      { type: 'turn', lane: 'hi' },
+      { type: 'output', lane: 'en', text: 'So practice this at home' },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's', tr: 'So practice this at home' })]);
+  });
+
+  it('makes a हिंदी → English line when both lanes hear Hindi in Latin letters', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'Aap kya kar rahe ho, batao' },
+      { type: 'input', lane: 'hi', text: 'Aap kya kar rahe ho, batao' },
+      { type: 'output', lane: 'hi', text: 'आप क्या कर रहे हो, बताओ' },
+      { type: 'output', lane: 'en', text: 'What are you doing, tell me' },
+      { type: 'turn', lane: 'hi' },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's', tr: 'What are you doing, tell me' })]);
+  });
+
+  it('still drops the into-English lane repeating English that happens to use Hindi-looking words', () => {
+    const s = run([
+      { type: 'input', lane: 'en', text: 'Ji, main point is ke we practice' },
+      { type: 'output', lane: 'en', text: 'Yes, main point is that we practice' },
+      { type: 'turn', lane: 'en' },
+    ]);
+    expect(s.entries).toEqual([]);
+  });
+
   it('does not show the class as "You" when the into-Hindi lane mishears Hindi as Spanish (flagged in class)', () => {
     const s = run([
       { type: 'input', lane: 'en', text: 'नाहीतर मी तर अशीच बचपन' },
@@ -108,7 +142,7 @@ describe('transcript', () => {
   });
 
   it('cuts a long translation at a sentence end', () => {
-    const long = 'This is a long sentence that keeps going. '.repeat(4).trim();
+    const long = 'This is a long sentence that keeps going. '.repeat(7).trim();
     const s = run([
       { type: 'input', lane: 'en', text: 'बहुत लंबा' },
       { type: 'output', lane: 'en', text: long },

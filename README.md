@@ -15,8 +15,13 @@ underneath.
   answers. That is how the panel knows who spoke (`src/transcript.ts`). The spoken audio the model
   returns is ignored; only the transcripts are used.
 - Live Translate streams without reliable turn ends, so a caption line ends after a 1.1 s pause
-  (`SILENCE_MS` in `src/translator.ts`) or at a sentence end once a translation passes 160
-  characters (`SPLIT_CHARS` in `src/transcript.ts`).
+  (`SILENCE_MS` in `src/translator.ts`) or at a sentence end once a translation passes 280
+  characters (`SPLIT_CHARS` in `src/transcript.ts`). The pause is checked against the mic level
+  too: while the mic still hears a voice the line stays open, for up to 4 s without new words
+  (`HOLD_MS`), so a transcript that stalls mid-sentence doesn't cut the speaker in two.
+- Hindi sometimes comes back in Latin letters ("aap kya kar rahe ho"). The into-Hindi lane's
+  "translation" of that just spells the same words in Devanagari, so it's treated as an echo, and
+  the into-English lane's translation of romanized Hindi counts as a real Hindi line.
 - Input transcription is hinted to English and Hindi (`languageCodes`), which stops stray
   detections such as Vietnamese.
 - The browser never sees the API key. `POST /api/token` (headers `x-passcode`, and `x-lane`: `hi` or
