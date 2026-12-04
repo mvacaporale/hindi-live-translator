@@ -5,6 +5,7 @@ import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent 
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, UsageLog } from './usage';
+import { DECKS, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 
 // ---- settings (defaults are the picks from the mockup) ----
@@ -21,8 +22,11 @@ interface Settings {
   device: string;
   log: boolean; // save a usage log (captions, timings, errors; never audio) to improve accuracy
   type: boolean; // show the "type in English, speak it in Hindi" box
+  present: boolean; // presentation mode: a slide deck beside or below the captions
+  deck: string; // a DECKS id, or 'file' for the user's own HTML file
+  presentLayout: 'beside' | 'below';
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside' };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -35,11 +39,26 @@ const setPass = (v: string) => { try { v ? localStorage.setItem(PASS, v) : local
 
 const settings = load();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const app = $('app'), feed = $('feed');
+const app = $('app'), feed = $('feed'), stage = $('stage');
 const demo = new URLSearchParams(location.search).has('demo');
 
+// Narrow screens (the phone) always stack the slides above the captions.
+const narrow = matchMedia('(max-width: 760px)');
+narrow.addEventListener('change', () => applySettings());
+
 function applySettings() {
-  Object.assign(app.dataset, { layout: settings.layout, size: settings.size, theme: settings.theme, mic: settings.mic });
+  // While presenting, the caption layout follows where the captions sit next to the slides.
+  const below = settings.present && (settings.presentLayout === 'below' || narrow.matches);
+  const layout = !settings.present ? settings.layout : below && !narrow.matches ? 'bottom' : 'side';
+  Object.assign(app.dataset, { layout, size: settings.size, theme: settings.theme, mic: settings.mic });
+  stage.classList.toggle('presenting', settings.present);
+  stage.dataset.pl = below ? 'below' : 'beside';
+  $('deckWrap').hidden = !settings.present;
+  if (settings.present) loadDeck();
+  $('presentBtn').setAttribute('aria-pressed', String(settings.present));
+  $<HTMLInputElement>('present').checked = settings.present;
+  app.classList.toggle('present-on', settings.present);
+  $<HTMLSelectElement>('deckPick').value = settings.deck === 'file' && !deckFile ? DECKS[0].id : settings.deck;
   app.classList.toggle('rom-on', settings.rom);
   app.classList.toggle('orig-on', settings.orig);
   $('sizeLetter').textContent = settings.size.toUpperCase();
@@ -277,7 +296,7 @@ async function go() {
   $('start').hidden = true;
   usage.newSession();
   log('start', {
-    layout: settings.layout, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
+    layout: settings.layout, present: settings.present ? settings.deck : false, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
     build: myScript ?? 'dev', ua: navigator.userAgent,
   });
   await translator.start(settings.device || undefined);
@@ -301,6 +320,10 @@ function talk(on: boolean) {
 function bindKeys(doc: Document) {
   doc.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).closest?.('input,select')) return;
+    // Captions focused while presenting: slide keys go to the deck (Space stays push to talk).
+    if (settings.present && isSlideKey(e.key) && !(e.code === 'Space' && settings.mic === 'ptt')) {
+      if (forwardToDeck(e)) return;
+    }
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); talk(true); }
     if (e.key === 'p' || e.key === 'P') togglePause();
   });
@@ -327,9 +350,58 @@ async function popOut() {
   pip.document.body.append(app);
   bindKeys(pip.document);
   $('popout').hidden = true;
-  pip.addEventListener('pagehide', () => { document.body.append(app); $('popout').hidden = false; });
+  pip.addEventListener('pagehide', () => { stage.append(app); $('popout').hidden = false; });
 }
 if (!('documentPictureInPicture' in window)) $('popout').hidden = true;
+// ---- presentation mode: a slide deck in an iframe beside the captions (src/present.ts) ----
+const DECK_FILE = 'hlt-deck-file';
+let deckFile: DeckFile | null = (() => { try { return JSON.parse(localStorage.getItem(DECK_FILE) || 'null'); } catch { return null; } })();
+const deckFrame = $<HTMLIFrameElement>('deck');
+let deckLoaded = ''; // which deck the iframe shows, so settings changes don't restart the slides
+function loadDeck() {
+  const key = settings.deck === 'file' && deckFile ? `file:${deckFile.name}:${deckFile.html.length}` : settings.deck;
+  if (key === deckLoaded) return;
+  deckLoaded = key;
+  const s = deckSource(settings.deck, deckFile);
+  if ('srcdoc' in s) { deckFrame.removeAttribute('src'); deckFrame.srcdoc = s.srcdoc; }
+  else { deckFrame.removeAttribute('srcdoc'); deckFrame.src = s.src; }
+}
+// Inside the deck, P still pauses, and Space is push to talk (not next slide) in push-to-talk mode.
+deckFrame.addEventListener('load', () => {
+  const doc = deckFrame.contentDocument;
+  if (!doc) return;
+  doc.addEventListener('keydown', (e) => {
+    if ((e.target as HTMLElement).closest?.('input,textarea,select')) return;
+    if (e.code === 'Space' && settings.mic === 'ptt') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) talk(true); }
+    if (e.key === 'p' || e.key === 'P') togglePause();
+  }, true);
+  doc.addEventListener('keyup', (e) => { if (e.code === 'Space') talk(false); }, true);
+});
+function forwardToDeck(e: KeyboardEvent) {
+  const doc = deckFrame.contentDocument;
+  if (!doc) return false;
+  e.preventDefault();
+  doc.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true }));
+  return true;
+}
+function fillDeckPicker() {
+  const opts = DECKS.map((d) => new Option(d.title, d.id));
+  if (deckFile) opts.push(new Option(`Your file: ${deckFile.name}`, 'file'));
+  $<HTMLSelectElement>('deckPick').replaceChildren(...opts);
+  $('deckInfo').textContent = deckFile ? 'Your file is kept in this browser until you open another.' : '';
+}
+async function openDeckFile(f: File) {
+  const html = await f.text();
+  deckFile = { name: f.name, html };
+  try { localStorage.setItem(DECK_FILE, JSON.stringify(deckFile)); }
+  catch { alertInline('Too big to keep: it shows until you reload'); }
+  settings.deck = 'file';
+  settings.present = true;
+  fillDeckPicker();
+  applySettings();
+}
+fillDeckPicker();
+
 // ---- updates: a new deploy changes the hashed script name in index.html ----
 const myScript = document.querySelector<HTMLScriptElement>('script[src*="/assets/"]')?.getAttribute('src');
 async function checkForUpdate() {
@@ -472,6 +544,15 @@ $('done').addEventListener('click', () => { $('settings').hidden = true; });
 $('clear').addEventListener('click', () => { emit({ type: 'clear' }); $('settings').hidden = true; });
 $('forget').addEventListener('click', () => { setPass(''); $('forget').textContent = 'Passcode forgotten'; });
 $('pause').addEventListener('click', togglePause);
+$('presentBtn').addEventListener('click', () => { settings.present = !settings.present; applySettings(); });
+$<HTMLInputElement>('present').addEventListener('change', (e) => { settings.present = (e.target as HTMLInputElement).checked; applySettings(); });
+$<HTMLSelectElement>('deckPick').addEventListener('change', (e) => { settings.deck = (e.target as HTMLSelectElement).value; applySettings(); });
+$('deckOpen').addEventListener('click', () => $('deckFile').click());
+$<HTMLInputElement>('deckFile').addEventListener('change', (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) openDeckFile(f).catch((err) => alertInline((err as Error).message));
+  (e.target as HTMLInputElement).value = '';
+});
 $('typeBtn').addEventListener('click', () => {
   settings.type = !settings.type;
   applySettings();

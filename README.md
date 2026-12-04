@@ -91,11 +91,25 @@ underneath.
    stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
    button is hidden where pop-out isn't supported (phones, the Android app).
 3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
-   pause/play (or the `P` key), refresh and the gear. The status says "Hearing English" or "Hearing
+   screen (presentation mode, below), pause/play (or the `P` key), refresh and the gear. The status says "Hearing English" or "Hearing
    Hindi" (in that side's colour) while a line is live, and the dot's ring follows the mic level.
    Settings is grouped into **Display** (layout, light/dark, romanized Hindi, showing the original),
    **Listening** (always listening or push-to-talk, mic choice) and **Voice** (its options appear
-   once spoken Hindi is on).
+   once spoken Hindi is on), and **Presentation**.
+4. **Presenting slides at the same time.** The screen button in the top bar (or Settings →
+   Presentation) shows an HTML slide deck in the same window, with the captions still running
+   **beside** it (a ~1/3-width panel, the default) or **below** it (a two-line strip); pick in
+   Settings → Presentation → Captions. On a narrow screen (phone) the slides always sit above the
+   captions. While presenting, the Display layout setting is ignored. Arrow keys, Page Up/Down and
+   presentation clickers turn the slides even when the captions side has focus (they are passed on
+   to the deck); Space is passed on too, except in push-to-talk mode, where it stays push to talk,
+   even inside the deck. `P` still pauses.
+   - Bundled decks live in `public/decks/` and are listed in `DECKS` in `src/present.ts` (the first
+     is "AI से पढ़ाई कैसे करें?"). To add one, drop the `.html` file there and add a line.
+   - **Open an HTML file…** loads any self-contained deck (one `.html` with its own CSS/JS) from
+     the computer or phone. It is kept in this browser (localStorage, so a few MB at most) until
+     you open another, and appears in the Slides list as "Your file: …".
+   - The deck runs same-origin in an iframe, so only open decks you trust.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.

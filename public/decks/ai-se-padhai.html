@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI se padhai kaise karein</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
+<style>
+/* VOICE: warm, playful classroom, big and loud enough to read from the back row
+   IDEA: day two of the same chalkboard flip-chart: AI as a coach, not a copying machine
+   PICTURE: the study as live bars, a team scoreboard for the quiz battle, prompts with a Copy button
+   COLOUR and TYPE: deep night-blue board, chalk white, marigold and pink accents; Baloo 2 (Hindi + English)
+   LAYOUT: one full-screen slide at a time, Hindi big, English small under it */
+:root{color-scheme:dark;--bg:#13235a;--ink:#fffdf5;--soft:#b9c4ee;--gold:#ffc83d;--pink:#ff7aa8;--card:#1d3175;--deep:#0c1740}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Baloo 2","Noto Sans Devanagari",system-ui,sans-serif;overflow:hidden}
+.deck{display:flex;height:100vh;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.s{flex:0 0 100vw;height:100vh;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:5vh 6vw 13vh;gap:2vh}
+h1{font-size:clamp(40px,7.5vw,104px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(32px,5.2vw,74px);line-height:1.08;margin:0;font-weight:800;text-wrap:balance}
+.en{color:var(--soft);font-size:clamp(18px,2.3vw,32px);line-height:1.25;margin:0;font-weight:500;text-wrap:balance}
+.big{font-size:clamp(26px,3.7vw,52px);line-height:1.25;margin:0;font-weight:700;text-wrap:balance}
+.gold{color:var(--gold)}.pink{color:var(--pink)}
+.row{display:flex;gap:2vw;flex-wrap:wrap;justify-content:center;width:100%}
+.card{background:var(--card);border-radius:22px;padding:2.2vh 2.2vw;flex:1 1 260px;max-width:560px}
+.card .big{font-size:clamp(22px,2.9vw,42px)}
+.card.bad{border:4px solid var(--pink)}.card.good{border:4px solid var(--gold)}
+.steps{display:grid;gap:1.4vh;text-align:left;width:min(1100px,92vw)}
+.steps .card{max-width:none;display:grid;grid-template-columns:auto 1fr;gap:0 1.4vw;align-items:center}
+.steps .n{grid-row:span 2;font-size:clamp(34px,5vw,70px);font-weight:800;color:var(--gold);line-height:1}
+button{font:inherit;font-weight:800;font-size:clamp(20px,2.5vw,34px);background:var(--gold);color:#13235a;border:0;border-radius:16px;padding:.3em 1em;min-height:44px;cursor:pointer}
+button:focus-visible{outline:4px solid var(--pink);outline-offset:4px}
+button.ghost{background:transparent;color:var(--ink);border:3px solid var(--soft)}
+.bars{width:min(980px,92vw);display:grid;gap:1.2vh;text-align:left}
+.grp{font-size:clamp(22px,2.8vw,40px);font-weight:800;margin-top:.6vh}
+.bar{display:grid;grid-template-columns:9.5em 1fr 4.2em;align-items:center;gap:12px;font-size:clamp(18px,2.3vw,32px);font-weight:700}
+.track{background:var(--deep);border-radius:12px;height:1.15em;overflow:hidden;position:relative}
+.track i{position:absolute;top:0;bottom:0;width:3px;background:var(--soft);opacity:.8}
+.fill{height:100%;width:0;border-radius:12px;transition:width .8s}
+.fill.p{background:var(--soft)}.fill.x{background:var(--pink)}.fill.ok{background:var(--gold)}
+.bar span:last-child{text-align:right}
+.prompt{background:var(--deep);border:4px solid var(--gold);border-radius:24px;padding:2.6vh 3vw;width:min(1200px,92vw)}
+.prompt .hi{font-size:clamp(28px,4.2vw,60px);line-height:1.3;font-weight:800;margin:0}
+.prompt .en{margin-top:1.4vh}
+.tag{font-size:clamp(18px,2.2vw,30px);font-weight:800;color:var(--pink);margin:0}
+.teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.6vw;width:min(1200px,94vw)}
+.team{background:var(--card);border-radius:22px;padding:2vh 1vw;display:grid;gap:1vh;justify-items:center}
+.team b{font-size:clamp(22px,2.8vw,40px)}
+.score{font-size:clamp(56px,9vw,130px);font-weight:800;line-height:1;color:var(--gold)}
+.team .row{gap:10px}.team button{padding:.15em .7em}
+.note{font-size:clamp(15px,1.6vw,22px);color:var(--soft);margin:0}
+.nav{position:fixed;bottom:2.5vh;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:20px;z-index:2}
+.nav button{font-size:22px;padding:.2em .9em}
+#pg{font-size:22px;color:var(--soft);font-weight:700;min-width:4em;text-align:center}
+@media(max-width:700px){.teams{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{grid-template-columns:6.5em 1fr 3.4em}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style></head><body>
+<main class="deck" id="deck">
+
+<section class="s">
+<h1>AI से पढ़ाई कैसे करें?</h1>
+<p class="en">How to study with AI</p>
+<p class="big gold">AI तुम्हारा कोच है, नकल की मशीन नहीं</p>
+<p class="en">AI is your coach, not a copying machine</p>
+</section>
+
+<section class="s">
+<h2>एक सवाल 🏏</h2>
+<p class="big">अगर तुम्हारी जगह कोई और बैटिंग की प्रैक्टिस करे…</p>
+<p class="en">If someone else practises batting for you…</p>
+<p class="big gold">क्या तुम मैच में रन बना पाओगे?</p>
+<p class="en">…will you score runs in the match?</p>
+<p class="big pink">दिमाग भी ऐसा ही है। जो खुद सोचता है, वही सीखता है।</p>
+<p class="en">Your brain is the same. Whoever does the thinking does the learning.</p>
+</section>
+
+<section class="s">
+<h2>एक बड़ा प्रयोग</h2>
+<p class="en">A big experiment: about 1,000 students learning maths</p>
+<div class="row">
+<div class="card"><p class="big pink">ग्रुप 1: AI ने सीधे जवाब दिए</p><p class="en">Group 1: AI gave straight answers</p></div>
+<div class="card"><p class="big gold">ग्रुप 2: AI ने सिर्फ़ इशारे दिए, सवाल पूछे</p><p class="en">Group 2: AI only gave hints and asked questions</p></div>
+</div>
+<p class="big">फिर सबका टेस्ट हुआ, <span class="gold">बिना AI के</span>। क्या हुआ होगा?</p>
+<p class="en">Then everyone took a test without AI. What do you think happened?</p>
+</section>
+
+<section class="s">
+<h2>नतीजा</h2>
+<p class="en">The result (students with no AI = 100)</p>
+<div class="bars" id="study">
+<div class="grp pink">ग्रुप 1: सीधे जवाब <span class="en">/ straight answers</span></div>
+<div class="bar"><span>प्रैक्टिस</span><div class="track"><i style="left:41.7%"></i><div class="fill p" data-w="148"></div></div><span>148</span></div>
+<div class="bar"><span>टेस्ट</span><div class="track"><i style="left:41.7%"></i><div class="fill x" data-w="83"></div></div><span>83</span></div>
+<div class="grp gold">ग्रुप 2: AI ट्यूटर <span class="en">/ AI tutor</span></div>
+<div class="bar"><span>प्रैक्टिस</span><div class="track"><i style="left:41.7%"></i><div class="fill p" data-w="227"></div></div><span>227</span></div>
+<div class="bar"><span>टेस्ट</span><div class="track"><i style="left:41.7%"></i><div class="fill ok" data-w="100"></div></div><span>100</span></div>
+</div>
+<button id="goStudy">नतीजा देखो</button>
+<p class="big pink">सीधे जवाब से प्रैक्टिस आसान लगी, पर टेस्ट में नंबर गिरे!</p>
+<p class="en">Straight answers made practice feel easy, but test scores dropped</p>
+</section>
+
+<section class="s">
+<h2>दो तरह का AI</h2>
+<p class="en">Two ways to use AI</p>
+<div class="row">
+<div class="card bad"><p class="big pink">जवाब की मशीन</p><p class="en">Answer machine</p><p class="big">"इसका जवाब बताओ"</p><p class="en">"Tell me the answer"</p><p class="big">तुम लिख लेते हो, भूल जाते हो</p><p class="en">You copy it, then forget it</p></div>
+<div class="card good"><p class="big gold">ट्यूटर</p><p class="en">Tutor</p><p class="big">"जवाब मत बताओ, मुझसे सवाल पूछो"</p><p class="en">"Don't tell me, ask me questions"</p><p class="big">तुम सोचते हो, तुम सीखते हो</p><p class="en">You think, you learn</p></div>
+</div>
+</section>
+
+<section class="s">
+<h2>खेल 1: मशीन या ट्यूटर?</h2>
+<p class="en">Activity 1: Answer machine or tutor?</p>
+<div class="steps">
+<div class="card"><span class="n">1</span><p class="big">किताब से एक मुश्किल सवाल चुनो</p><p class="en">Pick one hard question from your textbook</p></div>
+<div class="card"><span class="n">2</span><p class="big">पहले AI से कहो: <span class="pink">"इसका जवाब बताओ"</span></p><p class="en">First ask: "Tell me the answer"</p></div>
+<div class="card"><span class="n">3</span><p class="big">फिर कहो: <span class="gold">"जवाब मत बताओ, मुझसे एक-एक सवाल पूछो"</span></p><p class="en">Then ask: "Don't tell me, ask me one question at a time"</p></div>
+<div class="card"><span class="n">4</span><p class="big">AI के सवालों का जवाब सब मिलकर ज़ोर से दो!</p><p class="en">Answer the AI's questions together, out loud!</p></div>
+</div>
+</section>
+
+<section class="s">
+<h2>पढ़ाई वाला बटन</h2>
+<p class="en">The study switch</p>
+<div class="row">
+<div class="card"><p class="big gold">ChatGPT</p><p class="big">टूल्स में चुनो: <b>Study and learn</b></p><p class="en">In the tools menu, pick "Study and learn" (sign in first)</p></div>
+<div class="card"><p class="big gold">Gemini</p><p class="big">टूल्स में चुनो: <b>Guided Learning</b></p><p class="en">In the tools menu, pick "Guided Learning"</p></div>
+</div>
+<p class="big pink">बटन नहीं मिला? बस लिखो: "जवाब मत बताओ, मुझसे सवाल पूछो"</p>
+<p class="en">Can't find it? Just type: "Don't give me the answer, ask me questions"</p>
+</section>
+
+<section class="s">
+<h2>खुद को टेस्ट करो</h2>
+<p class="en">Quiz yourself: testing yourself is one of the best ways to remember</p>
+<div class="bars" id="quiz">
+<div class="bar"><span>बिना क्विज़</span><div class="track"><div class="fill p" data-w="73" data-max="100"></div></div><span>73%</span></div>
+<div class="bar"><span>AI क्विज़ के साथ</span><div class="track"><div class="fill ok" data-w="89" data-max="100"></div></div><span>89%</span></div>
+</div>
+<button id="goQuiz">देखो</button>
+<p class="en">One class's scores, without and with AI-made practice quizzes</p>
+<p class="big gold">पढ़ो → बंद करो → AI से सवाल पूछवाओ</p>
+<p class="en">Read, close the book, let AI quiz you</p>
+</section>
+
+<section class="s">
+<h2>खेल 2: क्विज़ की लड़ाई ⚡</h2>
+<p class="en">Activity 2: Quiz battle. AI asks 5 questions, each right answer = 1 point</p>
+<div class="teams" id="teams"></div>
+<div class="row"><button class="ghost" id="rsTeams">स्कोर ज़ीरो करो</button></div>
+<p class="note">AI से कहो / Ask AI: "[अध्याय] पर 5 आसान सवाल बनाओ, एक-एक करके पूछो"</p>
+</section>
+
+<section class="s">
+<h2>अब तुम टीचर हो!</h2>
+<p class="en">Now you are the teacher!</p>
+<div class="steps">
+<div class="card"><span class="n">1</span><p class="big">अपने शब्दों में AI को कुछ समझाओ</p><p class="en">Explain something to the AI in your own words</p></div>
+<div class="card"><span class="n">2</span><p class="big">AI बताएगा: क्या सही, क्या गलत, क्या छूट गया</p><p class="en">AI tells you what's right, what's wrong, what you missed</p></div>
+</div>
+<p class="big gold">जो समझा सकता है, वही सच में समझा है</p>
+<p class="en">If you can explain it, you really understand it</p>
+</section>
+
+<section class="s">
+<h2>सुनहरे नियम ⭐</h2>
+<p class="en">Golden rules</p>
+<div class="steps">
+<div class="card"><span class="n">1</span><p class="big">पहले खुद सोचो, फिर AI से पूछो</p><p class="en">Think first, then ask AI</p></div>
+<div class="card"><span class="n">2</span><p class="big">AI से सवाल पूछवाओ, जवाब नहीं</p><p class="en">Ask AI for questions, not answers</p></div>
+<div class="card"><span class="n">3</span><p class="big">होमवर्क तुम्हारा अपना काम है</p><p class="en">Your homework is your own work</p></div>
+<div class="card"><span class="n">4</span><p class="big">AI गलत हो सकता है: किताब और टीचर से जाँचो</p><p class="en">AI can be wrong: check with your book and teacher</p></div>
+</div>
+</section>
+
+<section class="s">
+<h2>सुरक्षित रहो</h2>
+<p class="en">Stay safe</p>
+<div class="row">
+<div class="card"><p class="big">नाम, फ़ोन नंबर, गाँव, स्कूल मत बताओ</p><p class="en">Never share your name, phone, village or school</p></div>
+<div class="card"><p class="big">AI दोस्त नहीं है, एक औज़ार है</p><p class="en">AI is not a friend. It's a tool.</p></div>
+<div class="card"><p class="big">13 साल से छोटे? माता-पिता के साथ इस्तेमाल करो</p><p class="en">Under 13? Use it with a parent, on their account</p></div>
+</div>
+<p class="big gold">मन में कोई परेशानी हो, तो किसी बड़े से बात करो</p>
+<p class="en">If something is bothering you, talk to a grown-up you trust</p>
+</section>
+
+<section class="s" id="prompts">
+<h2>घर पर आज़माओ: 5 जादुई सवाल</h2>
+<p class="en">Try at home: 5 magic prompts</p>
+<div class="row">
+<div class="card"><p class="big gold">1. ट्यूटर</p><p class="en">Tutor</p></div>
+<div class="card"><p class="big gold">2. क्विज़</p><p class="en">Quiz</p></div>
+<div class="card"><p class="big gold">3. समझाओ</p><p class="en">Explain back</p></div>
+<div class="card"><p class="big gold">4. आसान भाषा</p><p class="en">Make it simple</p></div>
+<div class="card"><p class="big gold">5. गलती ढूँढो</p><p class="en">Find my mistake</p></div>
+</div>
+</section>
+
+</main>
+<nav class="nav"><button class="ghost" id="prev" aria-label="Previous">◀</button><span id="pg">1</span><button class="ghost" id="next" aria-label="Next">▶</button></nav>
+<script>
+{
+const P=[
+['ट्यूटर','मुझे सीधे जवाब मत बताओ। मुझे [विषय] समझाओ और हर कदम पर मुझसे एक सवाल पूछो।',"Don't give me the answer. Teach me [topic] and ask me one question at each step."],
+['क्विज़','[अध्याय] पर 5 आसान सवाल बनाओ, एक-एक करके पूछो, और हर जवाब के बाद बताओ सही है या गलत।',"Make 5 easy questions on [chapter], ask one at a time, and tell me after each answer if I'm right."],
+['समझाओ','मेरी समझ यह है: [...]। इसमें क्या सही है, क्या गलत, और क्या छूट गया?',"Here's what I understand: [...]. What's right, what's wrong, and what did I miss?"],
+['आसान भाषा','[विषय] को ऐसे समझाओ जैसे किसी 10 साल के बच्चे को समझाते हैं, गाँव की ज़िंदगी के उदाहरण से।','Explain [topic] simply, as you would to a 10-year-old, using an example from village life.'],
+['गलती ढूँढो','मैंने यह सवाल ऐसे हल किया: [...]। हल मत बदलो, बस बताओ कौन सा कदम गलत है और क्यों।',"Here's how I solved it: [...]. Don't redo it, just tell me which step is wrong and why."]];
+const esc=t=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const after=document.getElementById('prompts');
+after.insertAdjacentHTML('afterend',P.map((p,i)=>`<section class="s"><p class="tag">सवाल ${i+1} / Prompt ${i+1}: ${esc(p[0])}</p><div class="prompt"><p class="hi">${esc(p[1])}</p><p class="en">${esc(p[2])}</p></div><button class="ghost cp" data-i="${i}">कॉपी करो / Copy</button></section>`).join('')+
+`<section class="s"><h1>शाबाश! 🎉</h1><p class="en">Well done!</p><p class="big gold">आज एक सवाल चुनो और घर पर आज़माओ</p><p class="en">Pick one prompt and try it at home today</p><p class="big pink">याद रखो: AI कोच है, खिलाड़ी तुम हो!</p><p class="en">Remember: AI is the coach. You are the player!</p></section>`);
+document.querySelectorAll('.cp').forEach(b=>b.onclick=async()=>{const p=P[+b.dataset.i];try{await navigator.clipboard.writeText(p[1]+'\n'+p[2]);b.textContent='कॉपी हो गया ✓ / Copied'}catch(e){b.textContent='कॉपी नहीं हुआ / Copy failed'}setTimeout(()=>{b.textContent='कॉपी करो / Copy'},2000)});
+
+const deck=document.getElementById('deck'),slides=[...deck.children],pg=document.getElementById('pg');
+const cur=()=>Math.round(deck.scrollLeft/deck.clientWidth);
+const show=()=>{pg.textContent=(cur()+1)+' / '+slides.length};
+const goTo=i=>{i=Math.max(0,Math.min(slides.length-1,i));slides[i].scrollIntoView({behavior:'smooth',inline:'start'})};
+deck.addEventListener('scroll',show);show();
+document.getElementById('prev').onclick=()=>goTo(cur()-1);
+document.getElementById('next').onclick=()=>goTo(cur()+1);
+document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('button')&&e.key===' ')return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();goTo(cur()+1)}if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();goTo(cur()-1)}});
+
+const grow=id=>{document.querySelectorAll('#'+id+' .fill').forEach(f=>{const m=+(f.dataset.max||240);f.style.width=Math.min(100,f.dataset.w/m*100)+'%'})};
+document.getElementById('goStudy').onclick=()=>grow('study');
+document.getElementById('goQuiz').onclick=()=>grow('quiz');
+
+const names=['टीम A','टीम B','टीम C','टीम D'];let sc=[0,0,0,0];
+const tm=document.getElementById('teams');
+const render=()=>{tm.innerHTML=names.map((n,i)=>`<div class="team"><b>${n}</b><div class="score">${sc[i]}</div><div class="row"><button class="ghost" data-t="${i}" data-d="-1" aria-label="${n} minus">−</button><button data-t="${i}" data-d="1" aria-label="${n} plus">+</button></div></div>`).join('')};
+tm.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.t;sc[i]=Math.max(0,sc[i]+ +b.dataset.d);render()});
+document.getElementById('rsTeams').onclick=()=>{sc=[0,0,0,0];render()};
+render();
+}
+</script>
+</body></html>
