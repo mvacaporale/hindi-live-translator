@@ -60,9 +60,11 @@ rather than scrolling to the small text under it.
   Hindi, or when the into-English lane heard Hindi over the same stretch and is translating it.
   When the lanes disagree like that, the line goes to the class. A "You" line also needs the
   into-Hindi lane to have heard mostly Latin letters: Hindi heard as Japanese is dropped.
-- **Updates.** The ↻ button in the top bar reloads the app (and the Mac app) to pick up a new
+- **Updates.** Settings → **Reload app** reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
-  is out, the button turns blue with a red dot.
+  is out, the gear gets a red dot and the button reads "Update ready: reload".
+- **New chat.** The speech-bubble button in the top bar clears the captions, starts a new session in
+  the usage log, and swaps both Live sessions for fresh ones at the next pause.
 - **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
@@ -97,7 +99,7 @@ rather than scrolling to the small text under it.
    stays on top of everything (Chrome's Document Picture-in-Picture), so it shows on the cast. The
    button is hidden where pop-out isn't supported (phones, the Android app).
 3. The top bar is one row: status, **Aa** (one tap cycles the text size S → M → L), speaker, keyboard (shows or hides the type box),
-   screen (presentation mode, below), pause/play (or the `P` key), refresh and the gear. The status says "Hearing English" or "Hearing
+   screen (presentation mode, below), pause/play (or the `P` key), new chat and the gear. The status says "Hearing English" or "Hearing
    Hindi" (in that side's colour) while a line is live, and the dot's ring follows the mic level.
    Settings is grouped into **Display** (layout, light/dark, romanized Hindi, showing the original),
    **Listening** (always listening or push-to-talk, mic choice) and **Voice** (its options appear

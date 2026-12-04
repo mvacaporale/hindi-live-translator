@@ -141,6 +141,15 @@ describe('Translator session refresh', () => {
     micRms = 0.1;
   });
 
+  it('swaps in fresh sessions straight away for a new chat', async () => {
+    const { t } = await startTranslator();
+    const first = [...made];
+    t.freshStart();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(first.every((s) => s.closed)).toBe(true);
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+  });
+
   it('ignores anything a replaced session still sends', async () => {
     const { events, ROTATE_MS } = await startTranslator();
     const old = made[0];
