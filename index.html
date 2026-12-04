@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
 </head>
 <body>
+  <div class="stage" id="stage">
+  <div class="deckwrap" id="deckWrap" hidden><iframe id="deck" title="Presentation" allow="clipboard-write; fullscreen"></iframe></div>
   <div class="app" id="app" data-layout="side" data-size="m" data-theme="light" data-mic="auto">
     <header class="ph">
       <div class="ptop">
@@ -20,6 +22,9 @@
         </button>
         <button type="button" class="icon" id="typeBtn" title="Type in English, speak it in Hindi" aria-pressed="true">
           <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+        </button>
+        <button type="button" class="icon" id="presentBtn" title="Show a presentation beside the captions" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/></svg>
         </button>
         <button type="button" class="icon" id="pause" title="Pause listening (P)" aria-label="Pause listening">
           <svg viewBox="0 0 24 24"><path class="bars" d="M9 6v12M15 6v12"/><path class="play fill" d="M8 5.5v13l11-6.5z"/></svg>
@@ -77,6 +82,18 @@
         <label class="chk"><span>Show what was said</span><input type="checkbox" id="orig"></label>
       </div>
 
+      <h3>Presentation</h3>
+      <div class="group">
+        <label class="chk"><span>Show a presentation<small>Slides fill the screen, captions keep running beside or below them. Arrow keys and clickers turn the slides.</small></span><input type="checkbox" id="present"></label>
+        <div class="presentopts">
+          <label class="row">Slides<select id="deckPick"></select></label>
+          <div class="row"><div class="usagebtns"><button type="button" id="deckOpen">Open an HTML file…</button></div><small class="usageinfo" id="deckInfo"></small>
+            <input type="file" id="deckFile" accept=".html,.htm,text/html" hidden></div>
+          <div class="row"><span>Captions</span><div class="seg" data-key="presentLayout">
+            <button type="button" data-v="beside">Beside slides</button><button type="button" data-v="below">Below slides</button></div></div>
+        </div>
+      </div>
+
       <h3>Listening</h3>
       <div class="group">
         <div class="row"><span>Mic</span><div class="seg" data-key="mic">
@@ -105,6 +122,7 @@
         <button type="button" id="forget">Forget passcode</button>
       </div>
     </section>
+  </div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
