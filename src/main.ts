@@ -457,13 +457,14 @@ $<HTMLInputElement>('flagNote').addEventListener('keydown', (e) => { if (e.key =
 $('flagCancel').addEventListener('click', () => { $('flag').hidden = true; flagging = null; });
 
 // The log from the server, or (no database yet) what is still waiting in this browser.
-async function fetchUsage() {
+async function fetchUsage(days: number) {
   await usage.flush();
-  const r = await fetch('/api/usage?days=30', { headers: { 'x-passcode': getPass() } });
+  const r = await fetch(`/api/usage?days=${days}`, { headers: { 'x-passcode': getPass() } });
   const body = await r.json().catch(() => ({}));
   if (r.status === 503) {
-    const events = usage.unsent();
-    return { days: 30, sessions: summarize(events.map((e) => ({ ...e, data: e.data ?? {} }))), events, source: 'browser' };
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const events = usage.unsent().filter((e) => e.t >= since);
+    return { days, sessions: summarize(events.map((e) => ({ ...e, data: e.data ?? {} }))), events, source: 'browser' };
   }
   if (!r.ok) throw new Error(body.error || `Failed (${r.status})`);
   return body;
@@ -472,7 +473,7 @@ async function downloadUsage() {
   const info = $('usageInfo');
   info.textContent = 'Downloading…';
   try {
-    const body = await fetchUsage();
+    const body = await fetchUsage(30);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }));
     a.download = `translator-usage-${new Date().toISOString().slice(0, 10)}.json`;
@@ -490,7 +491,7 @@ async function copyUsage() {
   try {
     if (!box.value) {
       info.textContent = 'Getting the log…';
-      const body = await fetchUsage();
+      const body = await fetchUsage(1); // last 24 hours: a pasted 30-day log gets cut off in chat
       box.value = JSON.stringify(body);
       box.hidden = false;
       info.textContent = `${body.sessions.length} sessions, ${body.events.length} events`;
