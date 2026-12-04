@@ -438,8 +438,10 @@ async function checkForUpdate() {
     const html = await (await fetch('/', { cache: 'no-store' })).text();
     const live = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
     const ready = !!live && live !== myScript;
+    $('gear').classList.toggle('update', ready);
+    $('gear').title = ready ? 'Settings: a new version is ready' : 'Settings';
     $('refresh').classList.toggle('update', ready);
-    $('refresh').title = ready ? 'A new version is ready: click to reload' : 'Reload to get the latest version';
+    $('refresh').textContent = ready ? 'Update ready: reload' : 'Reload app';
   } catch { /* offline */ }
 }
 setInterval(checkForUpdate, 5 * 60_000);
@@ -571,7 +573,15 @@ $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
 });
 $('gear').addEventListener('click', () => { listDevices(); showUsageInfo(); $('settings').hidden = false; });
 $('done').addEventListener('click', () => { $('settings').hidden = true; });
-$('clear').addEventListener('click', () => { emit({ type: 'clear' }); $('settings').hidden = true; });
+// New chat: empty panel, a new usage-log session, and fresh Live sessions that don't remember
+// what was said before.
+$('newChat').addEventListener('click', () => {
+  emit({ type: 'clear' });
+  if (!translator.isRunning) return;
+  usage.newSession();
+  log('new_chat');
+  translator.freshStart();
+});
 $('forget').addEventListener('click', () => { setPass(''); $('forget').textContent = 'Passcode forgotten'; });
 $('pause').addEventListener('click', togglePause);
 $('presentBtn').addEventListener('click', () => { settings.present = !settings.present; applySettings(); });

@@ -127,6 +127,12 @@ export class Translator {
   }
 
   // Stop sending audio while the panel speaks; Gemini still finishes what it already heard.
+  // Swaps both sessions for fresh ones now (at the next pause) instead of waiting for ROTATE_MS.
+  freshStart() {
+    this.rotateAt = 0;
+    void this.rotate();
+  }
+
   hold(on: boolean) {
     if (on === this.held) return;
     this.held = on;
