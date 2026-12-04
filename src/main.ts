@@ -24,7 +24,7 @@ interface Settings {
   type: boolean; // show the "type in English, speak it in Hindi" box
   present: boolean; // presentation mode: a slide deck beside or below the captions
   deck: string; // a DECKS id, or 'file' for the user's own HTML file
-  presentLayout: 'beside' | 'below';
+  presentLayout: 'beside' | 'left' | 'below'; // beside = captions right of the slides, left = captions left
 }
 const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside' };
 const KEY = 'hlt-settings';
@@ -42,17 +42,17 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const app = $('app'), feed = $('feed'), stage = $('stage');
 const demo = new URLSearchParams(location.search).has('demo');
 
-// Narrow screens (the phone) always stack the slides above the captions.
+// On narrow screens (a phone in portrait) the caption panel uses its compact side layout.
 const narrow = matchMedia('(max-width: 760px)');
 narrow.addEventListener('change', () => applySettings());
 
 function applySettings() {
   // While presenting, the caption layout follows where the captions sit next to the slides.
-  const below = settings.present && (settings.presentLayout === 'below' || narrow.matches);
+  const below = settings.present && settings.presentLayout === 'below';
   const layout = !settings.present ? settings.layout : below && !narrow.matches ? 'bottom' : 'side';
   Object.assign(app.dataset, { layout, size: settings.size, theme: settings.theme, mic: settings.mic });
   stage.classList.toggle('presenting', settings.present);
-  stage.dataset.pl = below ? 'below' : 'beside';
+  stage.dataset.pl = settings.present ? settings.presentLayout : 'beside';
   $('deckWrap').hidden = !settings.present;
   if (settings.present) loadDeck();
   $('presentBtn').setAttribute('aria-pressed', String(settings.present));

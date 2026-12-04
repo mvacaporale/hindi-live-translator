@@ -98,9 +98,10 @@ underneath.
    once spoken Hindi is on), and **Presentation**.
 4. **Presenting slides at the same time.** The screen button in the top bar (or Settings →
    Presentation) shows an HTML slide deck in the same window, with the captions still running
-   **beside** it (a ~1/3-width panel, the default) or **below** it (a two-line strip); pick in
-   Settings → Presentation → Captions. On a narrow screen (phone) the slides always sit above the
-   captions. While presenting, the Display layout setting is ignored. Arrow keys, Page Up/Down and
+   on the **right** of it (a ~1/3-width panel, the default), on the **left**, or **below** it (a
+   two-line strip); pick in Settings → Presentation → Captions. The choice holds on a phone too
+   (portrait or landscape): there the caption panel takes half the width and its top bar wraps.
+   While presenting, the Display layout setting is ignored. Arrow keys, Page Up/Down and
    presentation clickers turn the slides even when the captions side has focus (they are passed on
    to the deck); Space is passed on too, except in push-to-talk mode, where it stays push to talk,
    even inside the deck. `P` still pauses.
