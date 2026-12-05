@@ -114,7 +114,8 @@ rather than scrolling to the small text under it.
    to the deck); Space is passed on too, except in push-to-talk mode, where it stays push to talk,
    even inside the deck. `P` still pauses.
    - Bundled decks live in `public/decks/` and are listed in `DECKS` in `src/present.ts` (the first,
-     "My Life in America", is the default; "AI से पढ़ाई कैसे करें?" is the other). To add one, drop the `.html` file there and add a line.
+     "My Life in America", is the default; "AI से पढ़ाई कैसे करें?" is the other). The bundled copy of My Life in America opens
+     straight on slide 1 (his ask: slides only, no sorter page or Exit back to it). To add one, drop the `.html` file there and add a line.
    - **Open an HTML file…** loads any self-contained deck (one `.html` with its own CSS/JS) from
      the computer or phone. It is kept in this browser (localStorage, so a few MB at most) until
      you open another, and appears in the Slides list as "Your file: …".
