@@ -7,7 +7,7 @@ describe('presentation decks', () => {
     for (const d of DECKS) expect(existsSync(`public${d.url}`), d.url).toBe(true);
   });
   it('loads a bundled deck by URL and falls back to the first one', () => {
-    expect(deckSource('ai-padhai', null)).toEqual({ src: DECKS[0].url });
+    expect(deckSource('ai-padhai', null)).toEqual({ src: '/decks/ai-se-padhai.html' });
     expect(deckSource('gone', null)).toEqual({ src: DECKS[0].url });
     expect(deckSource('file', null)).toEqual({ src: DECKS[0].url });
   });
