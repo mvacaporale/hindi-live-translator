@@ -122,6 +122,7 @@ body.presenting .item.on .slide{position:fixed;left:50%;top:50%;transform:transl
 #ctl{display:none}
 body.presenting #ctl{display:flex;position:fixed;right:12px;bottom:10px;z-index:9;gap:8px;align-items:center;color:#999;font:13px system-ui;opacity:.25;transition:opacity .2s}
 body.presenting #ctl:hover{opacity:1}
+#ex{display:none!important} /* slides only: no way back to the sorter */
 #ctl button{font:inherit;background:#222;color:#ddd;border:1px solid #444;border-radius:6px;padding:6px 10px;cursor:pointer}
 
 /* title navy */
@@ -503,10 +504,11 @@ document.addEventListener('keydown',e=>{
   if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();show(i+1);}
   else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(i-1);}
   else if(e.key==='Home')show(0); else if(e.key==='End')show(items.length-1);
-  else if(e.key==='Escape')stop();
+  
 });
 let keep=false;
 document.addEventListener('fullscreenchange',()=>{if(keep){keep=false;return;}if(!document.fullscreenElement&&document.body.classList.contains('presenting'))stop();});
+start(0);
 })();
 </script>
 </body>
