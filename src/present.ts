@@ -4,6 +4,7 @@
 
 export interface Deck { id: string; title: string; url: string }
 export const DECKS: Deck[] = [
+  { id: 'my-life-in-america', title: 'My Life in America', url: '/decks/my-life-in-america.html' },
   { id: 'ai-padhai', title: 'AI से पढ़ाई कैसे करें? (AI se padhai)', url: '/decks/ai-se-padhai.html' },
 ];
 

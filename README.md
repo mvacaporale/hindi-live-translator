@@ -113,12 +113,14 @@ rather than scrolling to the small text under it.
    presentation clickers turn the slides even when the captions side has focus (they are passed on
    to the deck); Space is passed on too, except in push-to-talk mode, where it stays push to talk,
    even inside the deck. `P` still pauses.
-   - Bundled decks live in `public/decks/` and are listed in `DECKS` in `src/present.ts` (the first
-     is "AI से पढ़ाई कैसे करें?"). To add one, drop the `.html` file there and add a line.
+   - Bundled decks live in `public/decks/` and are listed in `DECKS` in `src/present.ts` (the first,
+     "My Life in America", is the default; "AI से पढ़ाई कैसे करें?" is the other). To add one, drop the `.html` file there and add a line.
    - **Open an HTML file…** loads any self-contained deck (one `.html` with its own CSS/JS) from
      the computer or phone. It is kept in this browser (localStorage, so a few MB at most) until
      you open another, and appears in the Slides list as "Your file: …".
-   - The deck runs same-origin in an iframe, so only open decks you trust.
+   - The deck runs same-origin in an iframe, so only open decks you trust. The iframe is not
+     allowed to go full screen, so a deck's own Present button shows its slides inside its pane and
+     the captions stay visible.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
