@@ -7,6 +7,8 @@ import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
 import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
+import { RemoteClient, RemoteHost, type ClientView, type Command, type HostState } from './remote';
+import { isCode, newCode } from '../server/remoteCode';
 
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
@@ -27,8 +29,9 @@ interface Settings {
   presentLayout: 'beside' | 'left' | 'below'; // beside = captions right of the slides, left = captions left
   splitSide: number; // captions' share of the width beside the slides, dragged with the divider (0 = default third)
   splitBelow: number; // captions' share of the height below the slides (0 = default)
+  remote: boolean; // let a phone control this laptop (phone remote, src/remote.ts)
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0 };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -81,8 +84,11 @@ function applySettings() {
   else usage.setEnabled(settings.log);
   $<HTMLInputElement>('volume').value = String(settings.volume);
   speaker.volume = settings.volume;
+  $<HTMLInputElement>('remoteOn').checked = settings.remote;
+  app.classList.toggle('remote-host', settings.remote);
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
+  publishRemote();
 }
 
 // ---- usage log (see src/usage.ts and server/usage.ts) ----
@@ -113,9 +119,11 @@ let frame = 0;
 const flagged = new Set<number>();
 function emit(ev: TranscriptEvent) {
   try { tracker.on(ev); } catch { /* ignore */ }
+  const lastBefore = state.entries[state.entries.length - 1]?.id;
   state = reduce(state, ev);
   if (ev.type === 'clear') loggedUpTo = 0;
   else logLines();
+  if (ev.type === 'clear' || state.entries[state.entries.length - 1]?.id !== lastBefore) publishRemote();
   speakNew();
   if (!frame) frame = requestAnimationFrame(render);
 }
@@ -231,9 +239,9 @@ function setSpeak(on: boolean) {
 // ---- type in English, show and speak it in Hindi ----
 // Always spoken, whether or not "Speak Hindi aloud" is on: saying it is the point of typing it.
 let typing = false;
-async function sendTyped() {
+async function sendTyped(fromRemote?: string) {
   const box = $<HTMLInputElement>('typeText');
-  const text = box.value.trim();
+  const text = (fromRemote ?? box.value).trim();
   if (!text || typing) return;
   if (!getPass()) { alertInline('Enter the passcode first'); return; }
   typing = true;
@@ -252,7 +260,7 @@ async function sendTyped() {
     emit({ type: 'typed', src: text, tr: body.hi });
     autoTop = feed.scrollTop; // follow the typed line on the next render, even if scrolled up
     speaker.say(body.hi);
-    box.value = '';
+    if (fromRemote === undefined) box.value = '';
   } catch (e) {
     log('typed_error', { message: (e as Error).message });
     alertInline((e as Error).message);
@@ -260,7 +268,7 @@ async function sendTyped() {
     typing = false;
     app.classList.remove('typing');
     box.disabled = false;
-    box.focus();
+    if (fromRemote === undefined) box.focus();
   }
 }
 
@@ -284,6 +292,7 @@ function setStatus(s: Status, detail?: string) {
   $('pause').setAttribute('aria-label', label);
   showStatus();
   if (s === 'error') showStart(detail || 'Something went wrong.');
+  publishRemote();
 }
 
 // ---- translator ----
@@ -317,6 +326,7 @@ async function go() {
   if (typed) setPass(typed);
   if (!getPass()) { showStart('Enter the passcode first.'); return; }
   $('start').hidden = true;
+  startHost();
   usage.newSession();
   log('start', {
     layout: settings.layout, present: settings.present ? settings.deck : false, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
@@ -410,10 +420,14 @@ deckFrame.addEventListener('load', () => {
   doc.addEventListener('keyup', (e) => { if (e.code === 'Space') talk(false); }, true);
 });
 function forwardToDeck(e: KeyboardEvent) {
+  if (!sendDeckKey(e.key, e.code)) return false;
+  e.preventDefault();
+  return true;
+}
+function sendDeckKey(key: string, code = key) {
   const doc = deckFrame.contentDocument;
   if (!doc) return false;
-  e.preventDefault();
-  doc.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true }));
+  doc.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
   return true;
 }
 // The divider between slides and captions: drag to resize the captions, double-click to reset,
@@ -592,6 +606,146 @@ function alertInline(msg: string) {
   setTimeout(() => { note = ''; showStatus(); }, 3000);
 }
 
+// ---- phone remote (src/remote.ts, server/remote.ts) ----
+// Laptop side: with "Control from my phone" on, it waits for a phone's commands under a 4-digit
+// code and tells the phone what it is doing. Phone side: "Use this phone as a remote" on the start
+// screen joins that code; the phone remembers it and opens straight into the remote next time.
+const RCODE = 'hlt-remote-code', RJOIN = 'hlt-remote-join';
+const stored = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const store = (k: string, v: string) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } };
+let hostCode = stored(RCODE);
+if (!isCode(hostCode)) store(RCODE, (hostCode = newCode()));
+
+const host = new RemoteHost({
+  fetch: (u, i) => fetch(u, i),
+  passcode: getPass,
+  onCmd: runRemoteCmd,
+  onRemote(on) {
+    app.classList.toggle('remote-on', on);
+    showRemoteInfo();
+    alertInline(on ? 'Phone connected' : 'Phone left');
+  },
+  onError(msg) { $('rinfo').textContent = msg; },
+});
+function hostState(): HostState {
+  const last = state.entries[state.entries.length - 1];
+  return {
+    status: app.dataset.status || 'idle', speak: settings.speak, present: settings.present,
+    line: last ? { who: last.who, src: last.src, tr: last.tr } : null,
+  };
+}
+function publishRemote() { if (host.running) host.publish(hostState()); }
+function startHost() {
+  if (!settings.remote || !getPass()) { host.stop(); showRemoteInfo(); return; }
+  if (host.code !== hostCode) host.start(hostCode, hostState());
+  showRemoteInfo();
+}
+function showRemoteInfo() {
+  $('rcode').textContent = hostCode;
+  $('rinfo').textContent = !settings.remote ? '' : !getPass() ? 'Enter the passcode and start listening first.'
+    : host.remote ? 'Your phone is connected.' : 'Waiting for your phone…';
+}
+let typedChain = Promise.resolve();
+function runRemoteCmd(c: Command) {
+  if (!demo) log('remote', { do: c.do });
+  switch (c.do) {
+    case 'next': case 'prev':
+      if (settings.present) sendDeckKey(c.do === 'next' ? 'ArrowRight' : 'ArrowLeft');
+      break;
+    case 'listen':
+      if (demo) { demoPaused = !c.on; setStatus(demoPaused ? 'paused' : 'listening'); }
+      else if (translator.isRunning) translator.setPaused(!c.on);
+      break;
+    case 'voice': setSpeak(c.on); break;
+    case 'type': typedChain = typedChain.then(() => sendTyped(c.text)); break;
+  }
+}
+
+const client = new RemoteClient({
+  fetch: (u, i) => fetch(u, i),
+  passcode: getPass,
+  onView(v) { view = v; renderRemote(); },
+  onError(msg, fatal) {
+    if (fatal) { if (/passcode/i.test(msg)) setPass(''); showJoin(msg); }
+    else remoteNote(msg);
+  },
+});
+let view: ClientView = { state: null, host: false };
+let rnote = '';
+function openRemote() {
+  $('remote').hidden = false;
+  const code = stored(RJOIN);
+  if (isCode(code) && getPass()) joinRemote(code); else showJoin();
+}
+function showJoin(error?: string) {
+  client.leave();
+  $('rjoin').hidden = false;
+  $('rpad').hidden = true;
+  $('rpassWrap').hidden = !!getPass();
+  $<HTMLInputElement>('rjoinCode').value = stored(RJOIN);
+  $('rerr').hidden = !error;
+  $('rerr').textContent = error || '';
+}
+function joinRemote(code: string) {
+  store(RJOIN, code);
+  view = { state: null, host: false };
+  $('rjoin').hidden = true;
+  $('rpad').hidden = false;
+  client.join(code);
+  renderRemote();
+}
+function leaveRemote() {
+  client.leave();
+  store(RJOIN, '');
+  $('remote').hidden = true;
+  showStart();
+}
+function remoteNote(msg: string) {
+  rnote = msg;
+  renderRemote();
+  setTimeout(() => { if (rnote === msg) { rnote = ''; renderRemote(); } }, 3000);
+}
+function renderRemote() {
+  const st = view.state, on = view.host && !!st;
+  const status = !on ? 'gone' : st.status;
+  $('remote').dataset.status = status;
+  $('rstatus').textContent = rnote || (!on ? `Looking for the laptop (code ${client.code})…`
+    : st.status === 'idle' || st.status === 'error' ? 'Laptop connected: press Start there' : `Laptop: ${LABEL[st.status as Status] ?? st.status}`);
+  const running = on && (st.status === 'listening' || st.status === 'paused' || st.status === 'reconnecting');
+  const paused = on && st.status === 'paused';
+  $('rlisten').textContent = paused ? 'Resume listening' : 'Pause listening';
+  $<HTMLButtonElement>('rlisten').disabled = !running;
+  $('rvoice').textContent = on && st.speak ? 'Voice on' : 'Voice off';
+  $('rvoice').setAttribute('aria-pressed', String(on && st.speak));
+  $<HTMLButtonElement>('rvoice').disabled = !on;
+  for (const id of ['rprev', 'rnext']) {
+    $<HTMLButtonElement>(id).disabled = !on || !st.present;
+    $(id).title = on && !st.present ? 'Turn on the presentation on the laptop' : '';
+  }
+  const line = on ? st.line : null;
+  const box = $('rline');
+  if (!line || !line.tr) {
+    const hint = document.createElement('p');
+    hint.className = 'rhint';
+    hint.textContent = on ? 'The newest caption shows here.' : 'Open Settings → Phone remote on the laptop, turn it on, and check the code.';
+    box.replaceChildren(hint);
+  } else {
+    box.replaceChildren(p('tr', line.tr, line.who === 't' ? 'hi' : 'en'), p('src', line.src, line.who === 't' ? 'en' : 'hi'));
+  }
+}
+async function remoteSend(btn: HTMLElement | null, cmd: Command) {
+  btn?.classList.remove('sent');
+  if (await client.send(cmd)) {
+    if (btn) { void btn.offsetWidth; btn.classList.add('sent'); }
+    // Show the change right away; the laptop's next state confirms it.
+    if (view.state && cmd.do === 'voice') view.state = { ...view.state, speak: cmd.on };
+    if (view.state && cmd.do === 'listen') view.state = { ...view.state, status: cmd.on ? 'listening' : 'paused' };
+    renderRemote();
+    return true;
+  }
+  return false;
+}
+
 // ---- wiring ----
 const SIZES: Settings['size'][] = ['s', 'm', 'l'];
 $('size').addEventListener('click', () => { settings.size = SIZES[(SIZES.indexOf(settings.size) + 1) % 3]; applySettings(); });
@@ -655,6 +809,32 @@ ptt.addEventListener('pointerdown', () => talk(true));
 ptt.addEventListener('pointerup', () => talk(false));
 ptt.addEventListener('pointerleave', () => talk(false));
 bindKeys(document);
+$<HTMLInputElement>('remoteOn').addEventListener('change', (e) => { settings.remote = (e.target as HTMLInputElement).checked; applySettings(); startHost(); });
+$('rnew').addEventListener('click', () => { store(RCODE, (hostCode = newCode())); host.stop(); app.classList.remove('remote-on'); startHost(); });
+$('useRemote').addEventListener('click', openRemote);
+$('rback').addEventListener('click', () => { $('remote').hidden = true; });
+$('rleave').addEventListener('click', leaveRemote);
+$('rjoin').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pass = $<HTMLInputElement>('rpass').value.trim();
+  if (pass) setPass(pass);
+  const code = $<HTMLInputElement>('rjoinCode').value.trim();
+  if (!getPass()) { showJoin('Enter the passcode first.'); return; }
+  if (!isCode(code)) { showJoin('The code is the 4 digits shown on the laptop.'); return; }
+  joinRemote(code);
+});
+$('rprev').addEventListener('click', (e) => { void remoteSend(e.currentTarget as HTMLElement, { do: 'prev' }); });
+$('rnext').addEventListener('click', (e) => { void remoteSend(e.currentTarget as HTMLElement, { do: 'next' }); });
+$('rlisten').addEventListener('click', (e) => { void remoteSend(e.currentTarget as HTMLElement, { do: 'listen', on: view.state?.status === 'paused' }); });
+$('rvoice').addEventListener('click', (e) => { void remoteSend(e.currentTarget as HTMLElement, { do: 'voice', on: !view.state?.speak }); });
+$('rtypeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const box = $<HTMLInputElement>('rtype'), text = box.value.trim();
+  if (!text) return;
+  $('remote').classList.add('typing');
+  if (await remoteSend(null, { do: 'type', text })) { box.value = ''; remoteNote('Sent: the laptop will say it'); }
+  $('remote').classList.remove('typing');
+});
 
 let demoPaused = false;
 applySettings();
@@ -666,4 +846,6 @@ if (demo) {
 } else {
   setStatus('idle');
   showStart();
+  if (isCode(stored(RJOIN))) openRemote(); // this phone was last used as a remote
 }
+startHost();

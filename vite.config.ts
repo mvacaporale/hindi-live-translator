@@ -3,9 +3,12 @@ import { handleTokenRequest } from './server/token.ts';
 import { handleSpeakRequest } from './server/speak.ts';
 import { handleTranslateRequest } from './server/translate.ts';
 import { handleLogRequest, handleUsageRequest } from './server/usage.ts';
+import { handleRemoteGet, handleRemotePost, memoryRemoteDb, neonRemoteDb } from './server/remote.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Phone remote rooms: Neon when DATABASE_URL is set, else kept in this dev server's memory.
+  const remoteDb = env.DATABASE_URL ? neonRemoteDb(env.DATABASE_URL) : memoryRemoteDb();
   return {
     plugins: [
       {
@@ -35,6 +38,25 @@ export default defineConfig(({ mode }) => {
             const pass = req.headers['x-passcode'];
             const days = new URL(req.url || '', 'http://x').searchParams.get('days');
             const r = await handleUsageRequest(typeof pass === 'string' ? pass : null, days, env);
+            res.statusCode = r.status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/remote', async (req, res) => {
+            const pass = req.headers['x-passcode'];
+            const passcode = typeof pass === 'string' ? pass : null;
+            let r;
+            if (req.method === 'POST') {
+              let raw = '';
+              for await (const chunk of req) raw += chunk;
+              let body: unknown = {};
+              try { body = JSON.parse(raw); } catch { /* empty */ }
+              r = await handleRemotePost(passcode, body, env, () => remoteDb);
+            } else {
+              const ac = new AbortController();
+              res.on('close', () => ac.abort());
+              r = await handleRemoteGet(passcode, new URL(req.url || '', 'http://x').searchParams, env, () => remoteDb, { signal: ac.signal });
+            }
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));
