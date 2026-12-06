@@ -144,15 +144,27 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .deckwrap{flex:1;min-height:0;min-width:0;background:#000;position:relative;overflow:hidden}
 /* Sized and scaled by fitDeck() in main.ts so a small box still shows the whole slide. */
 .deckwrap iframe{position:absolute;top:0;left:0;display:block;width:100%;height:100%;border:0;transform-origin:0 0}
-.stage.presenting:is([data-pl=beside],[data-pl=left])>.app{flex:none;width:33.34%;min-width:250px;border-left:1px solid var(--line)}
+.stage.presenting:is([data-pl=beside],[data-pl=left])>.app{flex:none;width:var(--cap-w,33.34%);min-width:250px}
 /* A third of a small screen is narrow: the top bar wraps onto a second row instead of clipping. */
 .stage.presenting:is([data-pl=beside],[data-pl=left]) .ptop{flex-wrap:wrap;row-gap:4px}
 .stage.presenting:is([data-pl=beside],[data-pl=left]) .pill{min-width:100px}
 .stage.presenting[data-pl=left]{flex-direction:row-reverse}
-.stage.presenting[data-pl=left]>.app{border-left:0;border-right:1px solid var(--line)}
 .stage.presenting[data-pl=below]{flex-direction:column}
-.stage.presenting[data-pl=below]>.app{flex:none;height:clamp(170px,27%,300px);border-top:1px solid var(--line)}
-@media(max-width:760px){.stage.presenting[data-pl=below]>.app{height:46%}}
+.stage.presenting[data-pl=below]>.app{flex:none;height:var(--cap-h,clamp(170px,27%,300px))}
+@media(max-width:760px){.stage.presenting[data-pl=below]>.app{height:var(--cap-h,46%)}}
+/* The divider between slides and captions: drag it (mouse or finger) to resize the captions,
+   double-click/tap to reset. Arrow keys move it when it has focus. */
+.splitter{display:none}
+.stage.presenting>.splitter{display:flex;align-items:center;justify-content:center;flex:none;width:12px;cursor:col-resize;touch-action:none;background:#e2e4ea;outline:0}
+.stage.presenting>.splitter::after{content:"";width:4px;height:44px;border-radius:2px;background:#9aa0b4}
+.stage.presenting[data-pl=below]>.splitter{width:auto;height:12px;cursor:row-resize}
+.stage.presenting[data-pl=below]>.splitter::after{width:44px;height:4px}
+.stage.presenting>.splitter:is(:hover,:focus-visible,.drag){background:#c9cdf5}
+.stage.presenting>.splitter:is(:hover,:focus-visible,.drag)::after{background:#3446d4}
+.stage.presenting:has(>.app[data-theme=dark])>.splitter{background:#2a2d3c}
+.stage.dragging{cursor:col-resize;user-select:none}
+.stage.dragging[data-pl=below]{cursor:row-resize}
+.stage.dragging iframe{pointer-events:none}
 
 #presentBtn[aria-pressed=true]{background:var(--t);color:#fff;border-color:var(--t)}
 .app:not(.present-on) .presentopts{display:none}
