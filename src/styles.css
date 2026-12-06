@@ -171,3 +171,42 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .presentopts{display:flex;flex-direction:column;gap:14px}
 #deckOpen{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 @media(max-width:460px){#popout{display:none}} /* keeps room for the status at phone width */
+
+/* Phone remote: settings on the laptop, and the remote screen on the phone (src/remote.ts). */
+.app:not(.remote-host) .remoteopts{display:none}
+.remoteopts{display:flex;flex-direction:column;gap:8px}
+.remoteopts .row{flex-direction:row;align-items:center;gap:12px}
+.rcode{font-size:30px;letter-spacing:.18em;color:var(--ink);font-variant-numeric:tabular-nums}
+#rnew{margin-left:auto;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+/* The laptop's pill shows a small phone while a remote is connected. */
+.app.remote-on .pill::after{content:"";flex:none;width:9px;height:14px;border:2px solid var(--mute);border-radius:3px;margin-left:2px}
+.linkbtn{align-self:flex-start;padding:0;border:0;background:none;color:var(--tname);font-weight:600;cursor:pointer;text-decoration:underline}
+.remote{position:absolute;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;overflow-y:auto}
+.rjoin{display:flex;flex-direction:column;gap:12px;padding:24px 20px;margin:auto 0}
+.rjoin h1{font-size:32px;line-height:1.05;margin:0;letter-spacing:-.02em}
+.rjoin p{margin:0;color:var(--mute)}
+.rjoin label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+#rjoinCode{font-size:28px;letter-spacing:.3em;padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);width:100%;font-variant-numeric:tabular-nums}
+.rpad{flex:1;display:flex;flex-direction:column;gap:12px;padding:12px;padding-top:max(12px,env(safe-area-inset-top))}
+.rhead{display:flex;align-items:center;gap:8px}
+.rhead .pill{flex:1}
+.rsmall{flex:none;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.remote[data-status=listening] .dot{background:#2fbf71}
+.remote[data-status=paused] .dot,.remote[data-status=connecting] .dot,.remote[data-status=reconnecting] .dot{background:#f4a20c}
+.remote[data-status=error] .dot,.remote[data-status=gone] .dot{background:#e5484d}
+.rline{flex:1;min-height:90px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:12px 14px;border-radius:14px;background:var(--card);overflow:hidden}
+.rline .tr{margin:0;font-size:22px;font-weight:600;line-height:1.3;color:var(--ink)}
+.rline .src{margin:0;font-size:15px;color:var(--mute)}
+.rline .rhint{margin:auto 0;color:var(--mute);text-align:center}
+.rslides{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.rslides button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:110px;border-radius:18px;border:0;background:var(--t);color:#fff;font-size:22px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.rslides #rprev{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.rslides svg{width:26px;height:26px;stroke-width:2.6}
+.rrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rrow button{min-height:60px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:16px;cursor:pointer;touch-action:manipulation}
+.rrow button[aria-pressed=true]{background:var(--t);border-color:var(--t);color:#fff}
+.remote button:disabled{opacity:.4;cursor:default}
+.remote button.sent{animation:sent .35s}
+@keyframes sent{50%{transform:scale(.96);filter:brightness(1.2)}}
+.remote .compose{display:flex;padding:0;border:0;background:none}
+.remote.typing .compose input{opacity:.6}

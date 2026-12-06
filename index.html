@@ -63,6 +63,39 @@
       <button type="button" class="go" id="go">Start listening</button>
       <p class="err" id="err" hidden></p>
       <a href="?demo">Watch a demo instead</a>
+      <button type="button" class="linkbtn" id="useRemote">Use this phone as a remote</button>
+    </section>
+
+    <!-- Phone remote: this device controls the laptop that is listening and casting (src/remote.ts). -->
+    <section class="remote" id="remote" data-status="idle" hidden>
+      <form class="rjoin" id="rjoin" autocomplete="off">
+        <h1>Phone remote</h1>
+        <p>On the laptop, open Settings → Phone remote and turn it on. Then enter the code it shows.</p>
+        <label id="rpassWrap">Passcode<input id="rpass" type="password" autocomplete="current-password"></label>
+        <label>Code<input id="rjoinCode" type="text" inputmode="numeric" maxlength="4" placeholder="1234" enterkeyhint="go"></label>
+        <button type="submit" class="go">Connect</button>
+        <p class="err" id="rerr" hidden></p>
+        <button type="button" class="linkbtn" id="rback">Back</button>
+      </form>
+      <div class="rpad" id="rpad" hidden>
+        <div class="rhead">
+          <div class="pill"><i class="dot"></i><span class="status" id="rstatus">Connecting…</span></div>
+          <button type="button" class="rsmall" id="rleave">Leave</button>
+        </div>
+        <div class="rline" id="rline"></div>
+        <div class="rslides">
+          <button type="button" id="rprev" aria-label="Previous slide"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
+          <button type="button" id="rnext" aria-label="Next slide">Next<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="rrow">
+          <button type="button" id="rlisten">Pause listening</button>
+          <button type="button" id="rvoice" aria-pressed="false">Voice off</button>
+        </div>
+        <form class="compose" id="rtypeForm" autocomplete="off">
+          <input id="rtype" type="text" enterkeyhint="send" maxlength="500" placeholder="Type English, the laptop says it in हिंदी" aria-label="Type English for the laptop to say in Hindi">
+          <button type="submit" class="send" aria-label="Send to the laptop"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+        </form>
+      </div>
     </section>
 
     <section class="flag" id="flag" hidden>
@@ -113,6 +146,15 @@
           <div class="row"><span>Voice</span><div class="seg" data-key="voiceStyle">
             <button type="button" data-v="soft">Soft</button><button type="button" data-v="warm">Warm</button><button type="button" data-v="clear">Clear</button><button type="button" data-v="custom">Custom</button><button type="button" data-v="satyam">Satyam</button></div></div>
           <div class="row"><span>Volume</span><div class="volrow"><input type="range" id="volume" min="0.2" max="1" step="0.05" aria-label="Voice volume"><button type="button" id="testVoice">Test voice</button></div></div>
+        </div>
+      </div>
+
+      <h3>Phone remote</h3>
+      <div class="group">
+        <label class="chk"><span>Control from my phone<small>Your phone turns the slides, pauses listening, switches the voice and types lines, while this laptop keeps listening and casting. On the phone, open the app, tap “Use this phone as a remote” and enter the code.</small></span><input type="checkbox" id="remoteOn"></label>
+        <div class="remoteopts">
+          <div class="row"><span>Code</span><b class="rcode" id="rcode">----</b><button type="button" id="rnew">New code</button></div>
+          <small class="usageinfo" id="rinfo"></small>
         </div>
       </div>
 

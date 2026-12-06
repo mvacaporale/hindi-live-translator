@@ -16,12 +16,13 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 - Usage log: `src/usage.ts` (`UsageLog` queue saved in localStorage, sent every 15 s; `LaneTracker` records each lane's raw heard/said + timing) → `POST /api/log` → `server/usage.ts` → Neon table `usage_events` when `DATABASE_URL` is set (503 otherwise; the client keeps the queue). `GET /api/usage?days=N` exports events + per-session summary. Tapping a finished caption flags it (`flag` event). Never send audio; logging must never break captions (swallow every failure). Use this data when working on accuracy or speed.
 - Type box: `server/translate.ts` + `api/translate.ts` (Gemini text call, English → spoken Hindi) → a `typed` event in `src/transcript.ts` (a finished "You" line) → `speaker.say` directly, so typed lines are spoken even with the voice setting off (`speakNew` skips them so they aren't said twice).
 - Presentation mode: `src/present.ts` (`DECKS`, bundled files in `public/decks/`) shows a deck in a same-origin iframe beside or below the captions (`.stage` in `index.html`); slide keys pressed on the captions side are forwarded into the deck. The `#splitter` divider resizes the captions (drag, double-click resets, arrows when focused); the share is saved per layout (`splitSide`/`splitBelow`, clamped by `clampSplit`) and applied as `--cap-w`/`--cap-h` on `.stage`, so the pop-out isn't affected. Treat deck HTML as content: don't edit a user's deck to fit the app.
+- Phone remote: `server/remote.ts` + `api/remote.ts` (rooms by 4-digit code in Neon, long-polled because Vercel functions can't hold sockets; memory store on the Vite dev server), `server/remoteCode.ts` (what the browser shares with it, kept apart so the Neon driver stays out of the bundle), `src/remote.ts` (`RemoteHost` on the laptop, `RemoteClient` on the phone). The laptop stays the one that listens, speaks and casts; the phone only sends commands (`Command`) and shows the laptop's `HostState`. A new command type needs `cleanCmd`, `runRemoteCmd` in `src/main.ts` and a phone button.
 - `server/token.ts` mints ephemeral tokens; served by `api/token.ts` (Vercel) and the Vite dev middleware.
 
 ## Commands
 ```bash
 npm install
-npm test      # vitest: transcript, translate endpoint, romanizer, token/speak/usage endpoints, speaker (fake audio element), translator (fake Gemini SDK), usage log, presentation decks
+npm test      # vitest: transcript, translate endpoint, romanizer, token/speak/usage/remote endpoints, phone remote, speaker (fake audio element), translator (fake Gemini SDK), usage log, presentation decks
 npm run build
 npm run dev   # needs .env with GEMINI_API_KEY and APP_PASSCODE
 ```

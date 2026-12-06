@@ -126,6 +126,24 @@ rather than scrolling to the small text under it.
    - The deck runs same-origin in an iframe, so only open decks you trust. The iframe is not
      allowed to go full screen, so a deck's own Present button shows its slides inside its pane and
      the captions stay visible.
+5. **Phone remote.** Your phone can control the laptop while the laptop keeps listening and
+   casting. On the laptop: Settings → Phone remote → **Control from my phone**; it shows a 4-digit
+   code (kept in that browser; **New code** makes another). On the phone (the Android app or any
+   browser): **Use this phone as a remote** on the start screen, passcode, the code, **Connect**.
+   The phone remembers it and opens straight into the remote next time (**Leave** goes back).
+   The remote has big **Back / Next** buttons for the slides (only while the laptop is presenting),
+   **Pause / Resume listening**, **Voice on / off**, a type box (the laptop translates the English
+   and says it in Hindi, as if typed there), and shows the laptop's status and newest caption.
+   While a phone is connected the laptop's status pill shows a small phone. The laptop still has
+   to press **Start listening** itself (mic and audio need a tap there).
+   - How it talks: `/api/remote` (`server/remote.ts`, header `x-passcode`). Vercel functions can't
+     keep a socket open, so both sides long-poll: the laptop `GET ?role=host&code=…&after=<id>`
+     waits up to 20 s for the phone's commands, the phone `GET ?role=remote&code=…&v=<version>`
+     waits for a newer laptop state; `POST { code, cmd }` / `POST { code, state }` send. A tap
+     reaches the laptop in about a third of a second. Rooms live in the usage log's Neon database
+     (tables `remote_rooms`, `remote_cmds`, created on first use), so it needs `DATABASE_URL`;
+     `npm run dev` keeps rooms in memory instead. A command for a code no laptop is polling is
+     refused (404), not queued, so a slide never jumps later. Both sides retry through Wi-Fi drops.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
@@ -171,7 +189,7 @@ same. Or query it in the Neon console, e.g.
 npm install
 cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
 npm run dev            # http://localhost:5173
-npm test               # unit tests (transcript, romanizer, token, speak and usage endpoints, speaker, translator, usage log)
+npm test               # unit tests (transcript, romanizer, token, speak, usage and remote endpoints, speaker, translator, usage log, phone remote)
 npm run build          # typecheck + production build
 ```
 
@@ -179,7 +197,7 @@ npm run build          # typecheck + production build
 
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
-`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log `DATABASE_URL` (Neon, see above); for spoken Hindi also `ELEVENLABS_API_KEY`
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log and the phone remote `DATABASE_URL` (Neon, see above); for spoken Hindi also `ELEVENLABS_API_KEY`
 and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`)
 and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
