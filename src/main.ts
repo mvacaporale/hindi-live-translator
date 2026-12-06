@@ -5,7 +5,7 @@ import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent 
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
-import { DECKS, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
+import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 
 // ---- settings (defaults are the picks from the mockup) ----
@@ -25,8 +25,10 @@ interface Settings {
   present: boolean; // presentation mode: a slide deck beside or below the captions
   deck: string; // a DECKS id, or 'file' for the user's own HTML file
   presentLayout: 'beside' | 'left' | 'below'; // beside = captions right of the slides, left = captions left
+  splitSide: number; // captions' share of the width beside the slides, dragged with the divider (0 = default third)
+  splitBelow: number; // captions' share of the height below the slides (0 = default)
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside' };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0 };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -53,6 +55,7 @@ function applySettings() {
   Object.assign(app.dataset, { layout, size: settings.size, theme: settings.theme, mic: settings.mic });
   stage.classList.toggle('presenting', settings.present);
   stage.dataset.pl = settings.present ? settings.presentLayout : 'beside';
+  applySplit();
   $('deckWrap').hidden = !settings.present;
   if (settings.present) loadDeck();
   $('presentBtn').setAttribute('aria-pressed', String(settings.present));
@@ -413,6 +416,49 @@ function forwardToDeck(e: KeyboardEvent) {
   doc.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true }));
   return true;
 }
+// The divider between slides and captions: drag to resize the captions, double-click to reset,
+// arrow keys when focused. The size is a share of the screen, kept per layout (beside / below).
+const splitter = $('splitter');
+const isBelow = () => settings.presentLayout === 'below';
+function applySplit() {
+  const set = (k: string, v: number) => (v ? stage.style.setProperty(k, `${(v * 100).toFixed(2)}%`) : stage.style.removeProperty(k));
+  set('--cap-w', settings.splitSide);
+  set('--cap-h', settings.splitBelow);
+}
+function setSplit(captionsPx: number) {
+  const r = stage.getBoundingClientRect();
+  const v = clampSplit(captionsPx, isBelow() ? r.height : r.width);
+  if (isBelow()) settings.splitBelow = v; else settings.splitSide = v;
+  applySplit();
+}
+splitter.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  splitter.setPointerCapture(e.pointerId);
+  splitter.classList.add('drag');
+  stage.classList.add('dragging');
+});
+splitter.addEventListener('pointermove', (e) => {
+  if (!splitter.hasPointerCapture(e.pointerId)) return;
+  const r = stage.getBoundingClientRect();
+  setSplit(isBelow() ? r.bottom - e.clientY : settings.presentLayout === 'left' ? e.clientX - r.left : r.right - e.clientX);
+});
+const endDrag = () => { splitter.classList.remove('drag'); stage.classList.remove('dragging'); save(); };
+splitter.addEventListener('pointerup', endDrag);
+splitter.addEventListener('pointercancel', endDrag);
+splitter.addEventListener('dblclick', () => {
+  if (isBelow()) settings.splitBelow = 0; else settings.splitSide = 0;
+  applySplit(); save();
+});
+splitter.addEventListener('keydown', (e) => {
+  const grow = isBelow() ? { ArrowUp: 1, ArrowDown: -1 } : settings.presentLayout === 'left' ? { ArrowRight: 1, ArrowLeft: -1 } : { ArrowLeft: 1, ArrowRight: -1 };
+  const d = grow[e.key as keyof typeof grow];
+  if (!d) return;
+  e.preventDefault(); e.stopPropagation(); // not a slide key here
+  const r = stage.getBoundingClientRect(), a = app.getBoundingClientRect();
+  setSplit((isBelow() ? a.height : a.width) + d * 0.03 * (isBelow() ? r.height : r.width));
+  save();
+});
 function fillDeckPicker() {
   const opts = DECKS.map((d) => new Option(d.title, d.id));
   if (deckFile) opts.push(new Option(`Your file: ${deckFile.name}`, 'file'));

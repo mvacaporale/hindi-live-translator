@@ -109,6 +109,10 @@ rather than scrolling to the small text under it.
    on the **right** of it (a third of the width, the default), on the **left**, or **below** it (a
    two-line strip); pick in Settings → Presentation → Captions. The choice holds on a phone too
    (portrait or landscape): the top bar wraps onto two rows when the panel is narrow. In a small box the deck is laid out at least 960×600 and scaled down to fit (`deckScale`), so slides aren't cut off.
+   Drag the divider between the slides and the captions (mouse or finger) to make the captions
+   wider or narrower (taller or shorter when below); the size is remembered in this browser, separately for
+   beside and below. Double-click the divider to go back to the default; with it focused, the arrow keys move it.
+   Both sides keep a minimum (captions 250 px, slides a quarter of the screen).
    While presenting, the Display layout setting is ignored. Arrow keys, Page Up/Down and
    presentation clickers turn the slides even when the captions side has focus (they are passed on
    to the deck); Space is passed on too, except in push-to-talk mode, where it stays push to talk,

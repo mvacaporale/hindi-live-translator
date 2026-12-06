@@ -29,3 +29,12 @@ export function deckScale(w: number, h: number): number {
   if (w <= 0 || h <= 0) return 1;
   return Math.max(1, DECK_MIN_W / w, DECK_MIN_H / h);
 }
+
+// The captions' share of the screen beside (width) or below (height) the slides, set by dragging
+// the divider. Both sides keep a usable minimum, so a slip of the finger can't hide either one.
+export const SPLIT_MIN_PX = 250, SPLIT_MIN_DECK = 0.25;
+export function clampSplit(captionsPx: number, totalPx: number): number {
+  if (totalPx <= 0) return 1 / 3;
+  const lo = Math.min(SPLIT_MIN_PX / totalPx, 0.5), hi = 1 - SPLIT_MIN_DECK;
+  return Math.min(hi, Math.max(lo, captionsPx / totalPx));
+}
