@@ -64,6 +64,31 @@ function appendPiece(acc: string, piece: string): string {
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+// Live Translate can get stuck repeating itself ("So that's it. So that's it. ..." for a minute).
+// A run of the same one to four sentences is shown at most twice.
+const MAX_REPEATS = 2;
+export function unloop(s: string): string {
+  const parts = s.match(/[^.?!।]+[.?!।]*\s*/g);
+  if (!parts || parts.length <= MAX_REPEATS) return s;
+  const key = (p: string) => p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const out: string[] = [];
+  for (let i = 0; i < parts.length;) {
+    let skipped = false;
+    for (let n = 1; n <= 4 && !skipped; n++) {
+      // `out` already ends with MAX_REPEATS copies of parts[i..i+n): drop this copy.
+      if (out.length < n * MAX_REPEATS || i + n > parts.length) continue;
+      const unit = parts.slice(i, i + n).map(key).join('|');
+      let same = true;
+      for (let r = 1; r <= MAX_REPEATS && same; r++) {
+        same = out.slice(out.length - r * n, out.length - (r - 1) * n).map(key).join('|') === unit;
+      }
+      if (same) { i += n; skipped = true; }
+    }
+    if (!skipped) out.push(parts[i++]);
+  }
+  return out.join('');
+}
+
 // Which language the words are in, judged by script: mostly Devanagari letters means Hindi.
 // Any other script counts as "not Hindi": the recognizer sometimes hears short English replies as
 // Japanese or another language, and those must not become a "Class" line.
@@ -78,6 +103,14 @@ function scriptLang(s: string): Lane | null {
 function hindiShare(s: string): number {
   const letters = (s.match(/\p{L}/gu) || []).length;
   return letters ? (s.match(/[\u0900-\u097F]/g) || []).length / letters : 0;
+}
+
+// Latin letters with accents (Vietnamese "Thế thì vậy", Spanish "más"): English hardly uses them,
+// so text full of them is another language, never you speaking English.
+export function foreignLatin(s: string): boolean {
+  const latin = (s.match(/\p{Script=Latin}/gu) || []).length;
+  const accented = (s.match(/[\u00C0-\u024F\u1E00-\u1EFF]/g) || []).length;
+  return latin >= 8 && accented / latin >= 0.08;
 }
 
 // English is written in Latin letters; text with no letters at all counts as fine.
@@ -121,15 +154,31 @@ function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
     // Hindi heard in Latin letters ("aap kya kar rahe ho") is still Hindi, and its English is a
     // real translation, not an echo of the words heard.
     if (romanHindi(heard) && !sameWords(tidy(me.output), heard)) return false;
+    // Hindi misheard as Vietnamese (or Spanish) is still the class: only Hindi and English are
+    // spoken, and his English is heard as English. Its English is the line's translation.
+    if (foreignLatin(heard)) return false;
     return scriptLang(heard) === 'en';
   }
   if (scriptLang(heard) === l) return true;
   // A "You" line needs English, which is written in Latin letters. Class Hindi heard as Japanese
   // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
-  if (!mostlyLatin(me.heard || me.input || them.input)) return true;
+  if (!mostlyLatin(heard) || foreignLatin(heard)) return true;
   if (hindiShare(me.heard) >= 0.2) return true;
   if (sameWords(romanize(tidy(me.output)), me.heard || me.input)) return true;
   return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
+}
+
+// Whether what a lane has been hearing has gone wrong: mostly a language that is neither Hindi nor
+// English (Hindi heard as Vietnamese, English as Japanese), or the same few words over and over.
+// Once a Live session settles on the wrong language it tends to stay there, so the translator
+// swaps it for a fresh one. Needs a fair amount of text, so a stray word doesn't count.
+export function offTrack(s: string): 'language' | 'loop' | null {
+  const letters = (s.match(/\p{L}/gu) || []).length;
+  if (letters < 40) return null;
+  if (hindiShare(s) < 0.2 && (foreignLatin(s) || !mostlyLatin(s))) return 'language';
+  const w = words(s).slice(-30);
+  if (w.length >= 24 && new Set(w).size / w.length <= 0.25) return 'loop';
+  return null;
 }
 
 export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptState {
@@ -145,7 +194,7 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
 
   const finish = (l: Lane) => {
     const src = tidy(lanes[l].input) || tidy(lanes[other(l)].input);
-    entries = [...entries, { id: nextId++, who: whoForLane(l), src, tr: tidy(lanes[l].output), live: false }].slice(-MAX_ENTRIES);
+    entries = [...entries, { id: nextId++, who: whoForLane(l), src: unloop(src), tr: unloop(tidy(lanes[l].output)), live: false }].slice(-MAX_ENTRIES);
     lanes[l] = emptyLane();
     // The other lane heard the same words; they belong to this line now.
     lanes[other(l)] = { ...lanes[other(l)], input: '', claimed: true };
@@ -175,13 +224,14 @@ export function liveEntry(state: TranscriptState): Entry | null {
   if (withOutput) {
     const l = state.lanes[withOutput];
     const src = tidy(l.input) || tidy(state.lanes[other(withOutput)].input);
-    return { id: -1, who: whoForLane(withOutput), src, tr: tidy(l.output), live: true };
+    return { id: -1, who: whoForLane(withOutput), src: unloop(src), tr: unloop(tidy(l.output)), live: true };
   }
   const longest = LANES
     .map((l) => tidy(state.lanes[l].input))
     .sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  return { id: -1, who: /[\u0900-\u097F]/.test(longest) || !mostlyLatin(longest) ? 's' : 't', src: longest, tr: '', live: true };
+  const theirs = /[\u0900-\u097F]/.test(longest) || !mostlyLatin(longest) || foreignLatin(longest);
+  return { id: -1, who: theirs ? 's' : 't', src: unloop(longest), tr: '', live: true };
 }
 
 export function visibleEntries(state: TranscriptState): Entry[] {

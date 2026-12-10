@@ -4,7 +4,7 @@
 // so the lane that answers tells us who spoke (see transcript.ts).
 import { GoogleGenAI, type LiveServerMessage, type Session } from '@google/genai';
 import { liveConfig } from '../server/liveConfig';
-import type { Lane, TranscriptEvent } from './transcript';
+import { offTrack, type Lane, type TranscriptEvent } from './transcript';
 
 export type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'reconnecting' | 'error';
 
@@ -50,6 +50,11 @@ const ROTATE_RETRY_MS = 30_000;
 // fresh session stays quiet too (music, not speech), the wait doubles each time, up to STALL_MAX_MS.
 export const STALL_VOICE_MS = 6000;
 const STALL_MAX_MS = 60_000;
+// A lane that hears the wrong language or loops (see offTrack) is swapped too, at most once per
+// OFFTRACK_WAIT_MS at first, the wait doubling while fresh sessions keep getting it wrong.
+export const OFFTRACK_WAIT_MS = 20_000;
+const OFFTRACK_MAX_MS = 2 * 60_000;
+const RECENT_CHARS = 300;
 const BLOCK_MS = 100; // each mic block is 100 ms of audio
 // Class Wi-Fi drops connections and sometimes leaves a request hanging, so opening a session is
 // given this long, then tried again. The panel only stops (and shows Start again) when a lane
@@ -58,6 +63,7 @@ export const OPEN_TIMEOUT_MS = 12_000;
 export const GIVE_UP_MS = 2 * 60_000;
 export const START_GIVE_UP_MS = 30_000;
 const RETRY_MAX_MS = 5000;
+const HUNG_MS = 4000; // a connect this old when the network comes back is presumed hung
 // Sessions that open but drop again at once, this many times in a minute, also stop the panel.
 const MAX_DROPS_PER_MIN = 12;
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -110,6 +116,11 @@ export class Translator {
   private unanswered: Record<Lane, number> = { hi: 0, en: 0 }; // ms of voice since the lane last sent words
   private stallLimit: Record<Lane, number> = { hi: STALL_VOICE_MS, en: STALL_VOICE_MS };
   private reviving: Partial<Record<Lane, boolean>> = {};
+  private recent: Record<Lane, string> = { hi: '', en: '' }; // the last words each lane heard
+  private offTrackWait: Record<Lane, number> = { hi: OFFTRACK_WAIT_MS, en: OFFTRACK_WAIT_MS };
+  private offTrackAt: Record<Lane, number> = { hi: 0, en: 0 }; // when a lane was last swapped for it
+  private wokeAt = 0; // when retryNow() last ran; the give-up clock restarts from there
+  private wake = new Set<() => void>(); // retry waits that end early when the network comes back
 
   constructor(private hooks: TranslatorHooks) {}
 
@@ -198,7 +209,10 @@ export class Translator {
       for (const l of LANES) {
         if (!this.sessions[l] || this.reviving[l]) continue;
         this.unanswered[l] += BLOCK_MS;
-        if (this.unanswered[l] >= this.stallLimit[l]) void this.revive(l);
+        if (this.unanswered[l] >= this.stallLimit[l]) {
+          this.trace('stall', { lane: l, voiceMs: this.unanswered[l] });
+          void this.revive(l, true);
+        }
       }
     }
     const data = toBase64(pcm);
@@ -219,13 +233,32 @@ export class Translator {
         return;
       } catch (e) {
         if (this.stopped) return;
-        const wait = Math.min(1000 * tries, RETRY_MAX_MS);
-        if ((e as { fatal?: boolean }).fatal || Date.now() - t0 + wait > giveUpMs) throw e;
+        const wait = Date.now() - this.wokeAt < 1000 ? 0 : Math.min(1000 * tries, RETRY_MAX_MS);
+        if ((e as { fatal?: boolean }).fatal || Date.now() - Math.max(t0, this.wokeAt) + wait > giveUpMs) throw e;
         this.trace('retry', { lane, tries, message: (e as Error).message });
-        await new Promise((r) => setTimeout(r, wait));
+        await this.sleep(wait);
         if (this.stopped) return;
       }
     }
+  }
+
+  // Waits `ms`, or less if retryNow() is called (the network came back, the app is on screen again).
+  private sleep(ms: number): Promise<void> {
+    return new Promise((done) => {
+      const end = () => { clearTimeout(timer); this.wake.delete(end); done(); };
+      const timer = setTimeout(end, ms);
+      this.wake.add(end);
+    });
+  }
+
+  // Ends any reconnect wait now. Called when the browser is back online or the app comes back to
+  // the screen: a phone app in the background has its timers slowed, so waits there run long.
+  retryNow() {
+    if (this.stopped) return;
+    this.wokeAt = Date.now();
+    if (!this.wake.size) return;
+    this.trace('retry_now', { waiting: this.wake.size });
+    for (const end of [...this.wake]) end();
   }
 
   private trace(kind: string, data: Record<string, unknown> = {}) {
@@ -233,20 +266,35 @@ export class Translator {
   }
 
   // A request that hangs (seen in class: 83 s) is given up on; if it answers later, it is closed.
+  // One that has been hanging a while is also given up on at once by retryNow(), so a fresh try
+  // starts as soon as the network is back. The error says which step hung, for the usage log.
   private open(lane: Lane): Promise<Session> {
     return new Promise<Session>((done, fail) => {
       let late = false;
-      const timer = setTimeout(() => { late = true; fail(new Error('Connecting took too long')); }, OPEN_TIMEOUT_MS);
-      this.openNow(lane).then(
-        (s) => { clearTimeout(timer); if (late) s.close(); else done(s); },
-        (e) => { clearTimeout(timer); fail(e); },
+      const step = { at: 'token' };
+      const t0 = Date.now();
+      const giveUp = () => {
+        if (late) return;
+        late = true;
+        clearTimeout(timer);
+        this.wake.delete(onWake);
+        fail(new Error(`Connecting took too long (${step.at})`));
+      };
+      const onWake = () => { if (Date.now() - t0 >= HUNG_MS) giveUp(); };
+      const timer = setTimeout(giveUp, OPEN_TIMEOUT_MS);
+      this.wake.add(onWake);
+      const settle = () => { clearTimeout(timer); this.wake.delete(onWake); };
+      this.openNow(lane, step).then(
+        (s) => { settle(); if (late) s.close(); else done(s); },
+        (e) => { settle(); if (!late) fail(e); },
       );
     });
   }
 
-  private async openNow(lane: Lane): Promise<Session> {
+  private async openNow(lane: Lane, step: { at: string }): Promise<Session> {
     const t0 = Date.now();
     const { token, model } = await this.hooks.getToken(lane);
+    step.at = 'session';
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     let session: Session | undefined;
     session = await ai.live.connect({
@@ -296,9 +344,8 @@ export class Translator {
   }
 
   // Swaps a lane that stopped answering for a fresh session (a waiting replacement if there is one).
-  private async revive(lane: Lane) {
+  private async revive(lane: Lane, stalled: boolean) {
     this.reviving[lane] = true;
-    this.trace('stall', { lane, voiceMs: this.unanswered[lane] });
     try {
       const s = this.fresh[lane] ?? await this.open(lane);
       if (this.fresh[lane] === s) delete this.fresh[lane];
@@ -307,9 +354,10 @@ export class Translator {
       this.sessions[lane] = s;
       old.close();
       this.endLine(lane);
-      this.stallLimit[lane] = Math.min(this.stallLimit[lane] * 2, STALL_MAX_MS);
+      this.recent[lane] = '';
+      if (stalled) this.stallLimit[lane] = Math.min(this.stallLimit[lane] * 2, STALL_MAX_MS);
     } catch (e) {
-      this.trace('stall_failed', { lane, message: (e as Error).message }); // try again after more voice
+      this.trace(stalled ? 'stall_failed' : 'offtrack_failed', { lane, message: (e as Error).message }); // try again later
     } finally {
       this.unanswered[lane] = 0;
       this.reviving[lane] = false;
@@ -323,7 +371,10 @@ export class Translator {
     const c = m.serverContent;
     const heard = c?.inputTranscription?.text, said = c?.outputTranscription?.text;
     if (heard || said) { this.unanswered[lane] = 0; this.stallLimit[lane] = STALL_VOICE_MS; }
-    if (heard) this.hooks.onEvent({ type: 'input', lane, text: heard });
+    if (heard) {
+      this.hooks.onEvent({ type: 'input', lane, text: heard });
+      this.checkTrack(lane, heard);
+    }
     if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
     if (c?.turnComplete) this.endLine(lane);
     else if (heard || said) {
@@ -331,6 +382,27 @@ export class Translator {
       this.waitForPause(lane, SILENCE_MS);
       this.waitForEarlyPause(lane, EARLY_MS);
     }
+  }
+
+  // Swaps a lane whose recent words are in the wrong language or looping, unless it was swapped
+  // for that recently; a lane back on track starts again from the shortest wait.
+  private checkTrack(lane: Lane, heard: string) {
+    const recent = (this.recent[lane] + heard).slice(-RECENT_CHARS);
+    this.recent[lane] = recent;
+    const why = offTrack(recent);
+    if (!why) {
+      if (recent.length >= RECENT_CHARS / 2) { this.offTrackWait[lane] = OFFTRACK_WAIT_MS; this.offTrackAt[lane] = 0; }
+      return;
+    }
+    const now = Date.now();
+    if (this.reviving[lane]) return;
+    if (this.offTrackAt[lane]) {
+      if (now - this.offTrackAt[lane] < this.offTrackWait[lane]) return;
+      this.offTrackWait[lane] = Math.min(this.offTrackWait[lane] * 2, OFFTRACK_MAX_MS);
+    }
+    this.offTrackAt[lane] = now;
+    this.trace('offtrack', { lane, why, heard: recent.slice(-80) });
+    void this.revive(lane, false);
   }
 
   // Calls onPause once the line has had EARLY_MS without words or voice, if it is still open.
@@ -380,7 +452,7 @@ export class Translator {
       return;
     }
     this.hooks.onStatus('reconnecting');
-    await new Promise((r) => setTimeout(r, Math.min(500 * this.failures.length, RETRY_MAX_MS)));
+    await this.sleep(Math.min(500 * this.failures.length, RETRY_MAX_MS));
     if (this.stopped) return;
     try {
       await this.connect(lane, GIVE_UP_MS);

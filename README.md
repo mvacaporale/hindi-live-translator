@@ -23,8 +23,18 @@ rather than scrolling to the small text under it.
 - Hindi sometimes comes back in Latin letters ("aap kya kar rahe ho"). The into-Hindi lane's
   "translation" of that just spells the same words in Devanagari, so it's treated as an echo, and
   the into-English lane's translation of romanized Hindi counts as a real Hindi line.
-- Input transcription is hinted to English and Hindi (`languageCodes`), which stops stray
-  detections such as Vietnamese.
+- Input transcription is hinted to English and Hindi (`languageCodes`), but Live Translate doesn't
+  reliably honor it (Google documents no source-language setting for it): a Pixel 6 log from
+  2026-12-10 had the class's Hindi heard as Vietnamese and Chinese for minutes. So the panel
+  guards against it itself (next two points and "Echoes are ignored").
+- **A lane hearing the wrong language, or looping, is restarted.** Once a session settles on the
+  wrong language it tends to stay there, and it can get stuck repeating one phrase ("Thế thì vậy",
+  "So that's it" for a minute). When a lane's last ~300 heard characters are mostly neither Hindi
+  nor plain English (accented Latin such as Vietnamese, or another script), or a handful of words
+  over and over, that lane is swapped for a fresh session (`offTrack` in `src/transcript.ts`,
+  logged as `offtrack`). Not more than once per 20 s (`OFFTRACK_WAIT_MS`), doubling to 2 min while
+  fresh sessions get it wrong too. Captions show a repeated run of sentences at most twice
+  (`unloop`).
 - The browser never sees the API key. `POST /api/token` (headers `x-passcode`, and `x-lane`: `hi` or
   `en`) mints a single-use ephemeral token per session (`server/token.ts`). Each token locks that
   lane's full setup (`server/liveConfig.ts`), target language included: with only the model locked,
@@ -41,7 +51,9 @@ rather than scrolling to the small text under it.
   so a hung or failed request ("Failed to fetch" on class Wi-Fi) doesn't stop the panel. It only
   stops and shows Start again when a lane can't be opened for 2 minutes (`GIVE_UP_MS`), when
   sessions drop more than 12 times in a minute, or when the first connect after Start fails for
-  30 s. A wrong passcode is not retried.
+  30 s. A wrong passcode is not retried. When the phone comes back online or the app comes back
+  on screen (a backgrounded app's timers run slow), a waiting retry runs at once and a connect
+  hanging for over 4 s is abandoned for a fresh one; the 2-minute clock restarts then.
 - **Sessions are refreshed every 3 minutes.** A Live session remembers all the audio it has heard,
   and translation gets slower and less accurate as that grows. So both lanes are swapped for new
   sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
@@ -65,7 +77,9 @@ rather than scrolling to the small text under it.
   "translates" it as if you had spoken; its line is dropped when a fair part of what it heard was
   Hindi, or when the into-English lane heard Hindi over the same stretch and is translating it.
   When the lanes disagree like that, the line goes to the class. A "You" line also needs the
-  into-Hindi lane to have heard mostly Latin letters: Hindi heard as Japanese is dropped.
+  into-Hindi lane to have heard mostly Latin letters without accents: Hindi heard as Japanese is
+  dropped, and Hindi heard as Vietnamese or Spanish becomes a Hindi line (into-English lane's
+  translation), since his English is heard as English.
 - **Updates.** Settings → **Reload app** reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the gear gets a red dot and the button reads "Update ready: reload".
@@ -172,7 +186,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt; the message says whether the `token` or the `session` step hung), `retry_now`, `hidden`/`visible` (app off/on screen), `offline`/`online`, `offtrack` (a lane restarted for the wrong language or a loop; `why`, last heard words), `offtrack_failed`, `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
   first sound, `readyMs` until the audio arrived, `early` if it was fetched before the line ended,
   `queued` if it waited behind another line)
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":

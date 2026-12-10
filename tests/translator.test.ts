@@ -203,12 +203,13 @@ describe('Translator session refresh', () => {
     expect(made).toHaveLength(4);
   });
 
+  const WORDS = 'the class reads a short story about rivers and mountains then we talk about what each kid liked best'.split(' ');
   const hears = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { inputTranscription: { text } } });
   // `ms` of voice, as speech: a short gap after every 400 ms keeps the room's noise floor low.
   async function talk(ms: number, answer = true, lanes = ['hi', 'en']) {
     for (let i = 0; i < ms / 100; i++) {
       sendMic();
-      if (answer && i % 10 === 0) open().filter((s) => lanes.includes(s.lane)).forEach((s) => hears(s, ' word'));
+      if (answer && i % 10 === 0) open().filter((s) => lanes.includes(s.lane)).forEach((s) => hears(s, ` ${WORDS[i / 10 % WORDS.length]}`));
       await vi.advanceTimersByTimeAsync(100);
       if (i % 4 === 3) { micRms = 0.003; sendMic(); micRms = 0.1; await vi.advanceTimersByTimeAsync(100); }
     }
@@ -333,5 +334,65 @@ describe('Translator session refresh', () => {
     status.length = 0; calls = 0;
     await make(true).start();
     expect(status).toEqual(['connecting', 'error']);
+  });
+
+  // From the Pixel 6 log of 2026-12-10: Hindi heard as Vietnamese, then the same words for a minute.
+  const VIET = ' Thế thì vậy thôi. Rồi thế thôi. Đấy. Thật ra thì nó cũng rất là bình thường thôi.';
+
+  it('swaps a lane that hears Hindi as Vietnamese for a fresh session, but not over and over', async () => {
+    const { traces, events } = await startTranslator();
+    const [hi, en] = ['hi', 'en'].map((l) => made.find((s) => s.lane === l)!);
+    hears(hi, ' We are reading the story about the river today.');
+    hears(en, VIET);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(traces).toContain('offtrack');
+    expect(en.closed).toBe(true);
+    expect(hi.closed).toBe(false);
+    expect(events).toContainEqual({ type: 'turn', lane: 'en' });
+    const en2 = open().find((s) => s.lane === 'en')!;
+    hears(en2, VIET + VIET);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(en2.closed).toBe(false); // swapped just now; waits before trying again
+    await vi.advanceTimersByTimeAsync(21_000);
+    hears(en2, VIET);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(en2.closed).toBe(true);
+    expect(traces.filter((k) => k === 'offtrack')).toHaveLength(2);
+  });
+
+  it('swaps a lane stuck repeating the same words', async () => {
+    const { traces } = await startTranslator();
+    const en = made.find((s) => s.lane === 'en')!;
+    hears(en, ' So that is it.'.repeat(12));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(traces).toContain('offtrack');
+    expect(en.closed).toBe(true);
+  });
+
+  it('retries a dropped connection at once when the network or the app comes back', async () => {
+    const { t, status, traces } = await startTranslator();
+    failConnect = true;
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(4000); // now waiting a few seconds before the next try
+    failConnect = false;
+    t.retryNow();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(traces).toContain('retry_now');
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+    expect(status.at(-1)).toBe('listening');
+  });
+
+  it('gives up on a hung connect when the network comes back, and says which step hung', async () => {
+    const msgs: string[] = [];
+    const { t } = await startTranslator();
+    (t as unknown as { hooks: { onTrace(k: string, d: { message?: string }): void } }).hooks.onTrace = (k, d) => { if (k === 'retry') msgs.push(d.message ?? ''); };
+    hangConnect = true;
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(6000); // hanging, well short of the 12 s timeout
+    hangConnect = false;
+    t.retryNow();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(msgs[0]).toBe('Connecting took too long (session)');
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
   });
 });
