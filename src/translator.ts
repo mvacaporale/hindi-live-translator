@@ -90,6 +90,11 @@ class Pcm extends AudioWorkletProcessor {
 }
 registerProcessor('pcm', Pcm);`;
 
+// close() on a context that is already closed rejects; that is fine here.
+function closeCtx(ctx?: AudioContext) {
+  try { void Promise.resolve(ctx?.close()).catch(() => {}); } catch { /* already closed */ }
+}
+
 function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
   let s = '';
@@ -123,15 +128,35 @@ export class Translator {
   private offTrackAt: Record<Lane, number> = { hi: 0, en: 0 }; // when a lane was last swapped for it
   private wokeAt = 0; // when retryNow() last ran; the give-up clock restarts from there
   private wake = new Set<() => void>(); // retry waits that end early when the network comes back
+  // Bumped by every start() and stop(). Each async step remembers the run it belongs to, so a
+  // connect, reconnect or refresh that finishes after a stop (or after a restart with another mic)
+  // closes what it opened instead of mixing it into the new run.
+  private run = 0;
 
   constructor(private hooks: TranslatorHooks) {}
 
   async start(deviceId?: string) {
+    if (!this.stopped) this.stop(); // a restart (another mic) ends the old run first
+    const run = ++this.run;
     this.stopped = false;
     this.paused = false;
+    this.held = false;
+    this.failures = [];
+    this.wokeAt = 0;
+    for (const l of LANES) {
+      this.unanswered[l] = 0;
+      this.stallLimit[l] = STALL_VOICE_MS;
+      this.recent[l] = '';
+      this.offTrackWait[l] = OFFTRACK_WAIT_MS;
+      this.offTrackAt[l] = 0;
+    }
     this.hooks.onStatus('connecting');
+    // The mic and audio context are only handed over once this run is still the current one:
+    // a stop (or another start) while the mic prompt was open must not leave the mic on.
+    let stream: MediaStream | undefined, ctx: AudioContext | undefined;
+    const release = () => { stream?.getTracks().forEach((t) => t.stop()); closeCtx(ctx); };
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: deviceId ? { exact: deviceId } : undefined,
           channelCount: 1,
@@ -140,22 +165,30 @@ export class Translator {
           autoGainControl: true,
         },
       });
-      this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+      if (this.gone(run)) return release();
+      ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-      await this.ctx.audioWorklet.addModule(url);
-      const node = new AudioWorkletNode(this.ctx, 'pcm');
+      try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+      if (this.gone(run)) return release();
+      this.stream = stream;
+      this.ctx = ctx;
+      const node = new AudioWorkletNode(ctx, 'pcm');
       node.port.onmessage = (e) => this.onAudio(e.data.pcm, e.data.rms);
-      this.ctx.createMediaStreamSource(this.stream).connect(node);
-      await Promise.all(LANES.map((l) => this.connect(l, START_GIVE_UP_MS)));
-      if (this.stopped) return;
+      ctx.createMediaStreamSource(stream).connect(node);
+      await Promise.all(LANES.map((l) => this.connect(l, START_GIVE_UP_MS, run)));
+      if (this.gone(run)) return;
       this.rotateAt = Date.now() + ROTATE_MS;
       this.rotateTimer = setInterval(() => void this.rotate(), ROTATE_CHECK_MS);
       this.hooks.onStatus('listening');
     } catch (e) {
+      release();
+      if (this.gone(run)) return; // stopped or restarted meanwhile: that run reports its own status
       this.stop();
       this.hooks.onStatus('error', (e as Error).message || String(e));
     }
   }
+
+  private gone(run: number) { return this.stopped || run !== this.run; }
 
   // Stop sending audio while the panel speaks; Gemini still finishes what it already heard.
   // Swaps both sessions for fresh ones now (at the next pause) instead of waiting for ROTATE_MS.
@@ -178,7 +211,8 @@ export class Translator {
     if (this.stopped || p === this.paused) return;
     this.paused = p;
     if (p) this.endAudio();
-    this.hooks.onStatus(p ? 'paused' : 'listening');
+    // Resuming while a lane is still reconnecting says so, rather than "Listening".
+    this.hooks.onStatus(p ? 'paused' : LANES.every((l) => this.sessions[l]) ? 'listening' : 'reconnecting');
   }
 
   get isPaused() { return this.paused; }
@@ -187,6 +221,9 @@ export class Translator {
 
   stop() {
     this.stopped = true;
+    this.run++;
+    this.rotating = false;
+    this.reviving = {};
     for (const t of [...Object.values(this.silence), ...Object.values(this.early)]) clearTimeout(t);
     this.silence = {};
     this.early = {};
@@ -195,9 +232,10 @@ export class Translator {
     this.sessions = {};
     this.fresh = {};
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.ctx?.close();
+    closeCtx(this.ctx);
     this.ctx = undefined;
     this.stream = undefined;
+    for (const end of [...this.wake]) end(); // reconnect waits end now and see they are stopped
     this.hooks.onLevel(0);
   }
 
@@ -229,21 +267,21 @@ export class Translator {
 
   // Opens the lane's session, trying again on network trouble until `giveUpMs` has passed.
   // Errors marked `fatal` (wrong passcode, server not set up) are not retried.
-  private async connect(lane: Lane, giveUpMs: number) {
+  private async connect(lane: Lane, giveUpMs: number, run: number) {
     const t0 = Date.now();
     for (let tries = 1; ; tries++) {
       try {
         const s = await this.open(lane);
-        if (this.stopped) s.close();
+        if (this.gone(run)) s.close();
         else { this.sessions[lane] = s; this.openedAt[lane] = Date.now(); }
         return;
       } catch (e) {
-        if (this.stopped) return;
+        if (this.gone(run)) return;
         const wait = Date.now() - this.wokeAt < 1000 ? 0 : Math.min(1000 * tries, RETRY_MAX_MS);
         if ((e as { fatal?: boolean }).fatal || Date.now() - Math.max(t0, this.wokeAt) + wait > giveUpMs) throw e;
         this.trace('retry', { lane, tries, message: (e as Error).message });
         await this.sleep(wait);
-        if (this.stopped) return;
+        if (this.gone(run)) return;
       }
     }
   }
@@ -325,22 +363,25 @@ export class Translator {
   private async rotate() {
     if (this.stopped || this.rotating || Date.now() < this.rotateAt) return;
     if (LANES.some((l) => !this.sessions[l])) return; // a lane is reconnecting
+    const run = this.run;
     this.rotating = true;
     try {
       await Promise.all(LANES.map(async (l) => {
         if (this.fresh[l]) return;
         const s = await this.open(l);
-        if (this.stopped) s.close();
+        if (this.gone(run)) s.close();
         else this.fresh[l] = s;
       }));
     } catch (e) {
+      if (this.gone(run)) return;
       console.warn('Could not refresh the sessions; keeping the current ones', e);
       this.trace('refresh_failed', { message: (e as Error).message });
       this.rotateAt = Date.now() + ROTATE_RETRY_MS;
     }
+    if (this.gone(run)) return;
     this.rotating = false;
     const quiet = !Object.keys(this.silence).length;
-    if (this.stopped || !quiet || LANES.some((l) => !this.fresh[l] || !this.sessions[l])) return;
+    if (!quiet || LANES.some((l) => !this.fresh[l] || !this.sessions[l])) return;
     for (const l of LANES) {
       const old = this.sessions[l];
       this.sessions[l] = this.fresh[l];
@@ -356,12 +397,13 @@ export class Translator {
 
   // Swaps a lane that stopped answering for a fresh session (a waiting replacement if there is one).
   private async revive(lane: Lane, stalled: boolean) {
+    const run = this.run;
     this.reviving[lane] = true;
     try {
       const s = this.fresh[lane] ?? await this.open(lane);
       if (this.fresh[lane] === s) delete this.fresh[lane];
       const old = this.sessions[lane];
-      if (this.stopped || !old) { s.close(); return; } // stopped, or it dropped and is reconnecting
+      if (this.gone(run) || !old) { s.close(); return; } // stopped, or it dropped and is reconnecting
       this.sessions[lane] = s;
       this.openedAt[lane] = Date.now();
       old.close();
@@ -369,10 +411,12 @@ export class Translator {
       this.recent[lane] = '';
       if (stalled) this.stallLimit[lane] = Math.min(this.stallLimit[lane] * 2, STALL_MAX_MS);
     } catch (e) {
-      this.trace(stalled ? 'stall_failed' : 'offtrack_failed', { lane, message: (e as Error).message }); // try again later
+      if (!this.gone(run)) this.trace(stalled ? 'stall_failed' : 'offtrack_failed', { lane, message: (e as Error).message }); // try again later
     } finally {
-      this.unanswered[lane] = 0;
-      this.reviving[lane] = false;
+      if (run === this.run) {
+        this.unanswered[lane] = 0;
+        this.reviving[lane] = false;
+      }
     }
   }
 
@@ -453,6 +497,7 @@ export class Translator {
   private async onClose(lane: Lane, session: Session, e: CloseEvent) {
     if (this.fresh[lane] === session) delete this.fresh[lane]; // a replacement died while waiting
     if (this.stopped || this.sessions[lane] !== session) return;
+    const run = this.run;
     delete this.sessions[lane];
     this.trace('drop', { lane, code: e.code, reason: e.reason });
     this.hooks.onEvent({ type: 'turn', lane });
@@ -465,13 +510,15 @@ export class Translator {
     }
     this.hooks.onStatus('reconnecting');
     await this.sleep(Math.min(500 * this.failures.length, RETRY_MAX_MS));
-    if (this.stopped) return;
+    if (this.gone(run)) return;
     try {
-      await this.connect(lane, GIVE_UP_MS);
+      await this.connect(lane, GIVE_UP_MS, run);
+      if (this.gone(run)) return;
       this.unanswered[lane] = 0;
-      if (this.stopped || LANES.some((l) => !this.sessions[l])) return; // the other lane is still coming back
+      if (LANES.some((l) => !this.sessions[l])) return; // the other lane is still coming back
       this.hooks.onStatus(this.paused ? 'paused' : 'listening');
     } catch (err) {
+      if (this.gone(run)) return;
       this.stop();
       this.hooks.onStatus('error', (err as Error).message);
     }

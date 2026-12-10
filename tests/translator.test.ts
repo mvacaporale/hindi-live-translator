@@ -445,4 +445,76 @@ describe('Translator session refresh', () => {
     expect(msgs[0]).toBe('Connecting took too long (session)');
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
   });
+
+  // Restarting (another mic picked in Settings, or Start again after an error) while an old
+  // connect or reconnect is still in flight used to let that old step land in the new run.
+  it('a reconnect from before a restart neither adds a session nor stops the new run', async () => {
+    const { t, status } = await startTranslator();
+    let release!: () => void;
+    hangUntil = new Promise((r) => { release = r; });
+    made.forEach(drop); // both lanes start reconnecting; their connects hang
+    await vi.advanceTimersByTimeAsync(1000);
+    hangUntil = null;
+    t.stop();
+    await t.start(); // new run, new sessions
+    const fresh = open();
+    expect(fresh.map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+    release(); // the old run's connects finally answer
+    await vi.advanceTimersByTimeAsync(10);
+    expect(open()).toEqual(fresh); // the late sessions were closed, the new ones kept
+    sendMic();
+    expect(fresh.map((s) => s.audio)).toEqual([1, 1]);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(t.isRunning).toBe(true);
+    expect(status.at(-1)).toBe('listening');
+  });
+
+  it('a start that fails after a restart does not stop the run that replaced it', async () => {
+    const { Translator } = await import('../src/translator');
+    const status: string[] = [];
+    let slow = true;
+    const t = new Translator({
+      getToken: async () => {
+        if (slow) { slow = false; await new Promise((r) => setTimeout(r, 5000)); throw new Error('no network'); }
+        return { token: 't', model: 'm' };
+      },
+      onEvent: () => {}, onStatus: (s) => status.push(s), onLevel: () => {},
+    });
+    const first = t.start();
+    await vi.advanceTimersByTimeAsync(100);
+    t.stop();
+    await t.start();
+    await vi.advanceTimersByTimeAsync(40_000);
+    await first;
+    expect(t.isRunning).toBe(true);
+    expect(status).not.toContain('error');
+    expect(open()).toHaveLength(2);
+  });
+
+  it('lets go of the mic when stopped while the mic prompt was open', async () => {
+    const { Translator } = await import('../src/translator');
+    let answer!: () => void;
+    const stopped: string[] = [];
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => new Promise((r) => { answer = () => r({ getTracks: () => [{ stop: () => stopped.push('track') }] }); }) } });
+    const t = new Translator({ getToken: async () => ({ token: 't', model: 'm' }), onEvent: () => {}, onStatus: () => {}, onLevel: () => {} });
+    const p = t.start();
+    t.stop();
+    answer();
+    await p;
+    expect(stopped).toEqual(['track']);
+    expect(made).toHaveLength(0);
+  });
+
+  it('says "reconnecting", not "listening", when resumed while a lane is still down', async () => {
+    const { t, status } = await startTranslator();
+    t.setPaused(true);
+    failConnect = true;
+    drop(made[0]);
+    await vi.advanceTimersByTimeAsync(2000);
+    t.setPaused(false);
+    expect(status.at(-1)).toBe('reconnecting');
+    failConnect = false;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(status.at(-1)).toBe('listening');
+  });
 });
