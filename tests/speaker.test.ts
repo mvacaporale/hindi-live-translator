@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Speaker, STALL_MS } from '../src/speaker';
+import { Speaker, STALL_MS, type SpeechTiming } from '../src/speaker';
 
 // Stand-ins for the browser's audio element and MediaSource. They model the behaviour that
 // froze the panel: play() does not resolve until enough audio has been buffered, and `ended`
@@ -31,6 +31,7 @@ class FakeAudio {
   onended: (() => void) | null = null;
   onpause: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onplaying: (() => void) | null = null;
   private ms?: FakeMediaSource;
   private started?: () => void;
   private playing = false;
@@ -44,7 +45,7 @@ class FakeAudio {
   removeAttribute() { this.ms = undefined; }
   check() {
     if (!this.ms || !this.started) return;
-    if (!this.playing && this.ms.bytes >= NEEDED_TO_START) { this.playing = true; this.started(); }
+    if (!this.playing && this.ms.bytes >= NEEDED_TO_START) { this.playing = true; this.started(); this.onplaying?.(); }
     if (this.playing && this.ms.readyState === 'ended') { this.playing = false; this.currentTime++; this.onended?.(); }
   }
 }
@@ -62,14 +63,16 @@ function audioResponse(chunks: number, stopAfter = Infinity): Response {
   }, { highWaterMark: 0 }));
 }
 
-function setup(fetchAudio: () => Promise<Response>) {
+function setup(fetchAudio: (text: string) => Promise<Response>) {
   const log: string[] = [];
+  const timings: SpeechTiming[] = [];
   const speaker = new Speaker({
     fetchAudio,
     onSpeaking: (on) => log.push(on ? 'speaking' : 'quiet'),
     onError: (msg) => log.push(`error: ${msg}`),
+    onTiming: (t) => timings.push(t),
   });
-  return { speaker, log };
+  return { speaker, log, timings };
 }
 
 describe('Speaker', () => {
@@ -150,5 +153,51 @@ describe('Speaker', () => {
     speaker.stop();
     await vi.advanceTimersByTimeAsync(100);
     expect(log).toEqual(['speaking', 'quiet']);
+  });
+
+  it('uses audio fetched before the line ended when the line comes out the same', async () => {
+    const asked: string[] = [];
+    const { speaker, log, timings } = setup(async (text) => { asked.push(text); return audioResponse(8); });
+    speaker.prefetch('नमस्ते बच्चों');
+    await vi.advanceTimersByTimeAsync(700); // the rest of the pause
+    expect(log).toEqual([]); // nothing is said before the line ends
+    speaker.say('नमस्ते बच्चों ');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked).toEqual(['नमस्ते बच्चों']);
+    expect(log).toEqual(['speaking', 'quiet']);
+    expect(timings).toEqual([{ chars: 13, early: true, queued: false, readyMs: 0, soundMs: 0 }]);
+  });
+
+  it('throws early audio away when the line went on, and fetches the finished line', async () => {
+    const asked: string[] = [];
+    const cancelled: string[] = [];
+    const { speaker, log, timings } = setup(async (text) => {
+      asked.push(text);
+      const r = audioResponse(8);
+      const body = r.body!;
+      const cancel = body.cancel.bind(body);
+      body.cancel = (why) => { cancelled.push(text); return cancel(why); };
+      return r;
+    });
+    speaker.prefetch('नमस्ते');
+    await vi.advanceTimersByTimeAsync(100);
+    speaker.prefetch('नमस्ते बच्चों'); // more words came after a short pause
+    await vi.advanceTimersByTimeAsync(100);
+    speaker.say('नमस्ते बच्चों, आज');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked).toEqual(['नमस्ते', 'नमस्ते बच्चों', 'नमस्ते बच्चों, आज']);
+    expect(cancelled).toEqual(['नमस्ते', 'नमस्ते बच्चों']);
+    expect(log).toEqual(['speaking', 'quiet']);
+    expect(timings.map((t) => t.early)).toEqual([false]);
+  });
+
+  it('stop() throws away early audio too', async () => {
+    const asked: string[] = [];
+    const { speaker } = setup(async (text) => { asked.push(text); return audioResponse(8); });
+    speaker.prefetch('एक');
+    speaker.stop();
+    speaker.say('एक');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked).toEqual(['एक', 'एक']);
   });
 });

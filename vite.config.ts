@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => {
             res.end(JSON.stringify(r.body));
           });
           server.middlewares.use('/api/speak', async (req, res) => {
+            if (req.method === 'GET') { res.statusCode = 204; return res.end(); }
             let raw = '';
             for await (const chunk of req) raw += chunk;
             const pass = req.headers['x-passcode'];

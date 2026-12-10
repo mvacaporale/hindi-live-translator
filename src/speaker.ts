@@ -2,6 +2,8 @@
 // While it speaks, the translator stops listening so the panel doesn't translate its own voice.
 // Audio is played as it streams in (MediaSource), and the next line's audio is requested while
 // the current one plays, so speech starts sooner without changing what is said.
+// A line's audio can also be fetched before the line has ended (prefetch, on a short pause): if the
+// finished line turns out to be the same text, that audio is used; otherwise it is thrown away.
 //
 // The mic is held only from the moment a line's audio has arrived, not while it is being fetched.
 // Because the mic is held while a line is spoken, a line that never finishes would freeze the
@@ -12,7 +14,19 @@ export interface SpeakerHooks {
   fetchAudio(text: string): Promise<Response>;
   onSpeaking(on: boolean): void;
   onError(msg: string): void;
+  // How long each line took from say() to sound, for the usage log. Optional.
+  onTiming?(t: SpeechTiming): void;
 }
+
+export interface SpeechTiming {
+  chars: number;
+  early: boolean; // its audio was fetched before the line ended
+  queued: boolean; // it waited for an earlier line to finish
+  readyMs: number; // say() until the response arrived (0 when it already had)
+  soundMs: number; // say() until the audio started playing
+}
+
+interface Line { text: string; p: Promise<Response>; at: number; early: boolean; queued: boolean }
 
 export const STALL_MS = 8000;
 const WAIT_HOLD_MS = 400;
@@ -20,7 +34,8 @@ const WAIT_HOLD_MS = 400;
 const canStream = () => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg');
 
 export class Speaker {
-  private queue: Promise<Response>[] = [];
+  private queue: Line[] = [];
+  private ahead?: { text: string; p: Promise<Response> }; // fetched before its line ended
   private busy = false;
   private audio = new Audio();
   private gen = 0; // bumps on stop() so stale playback ends quietly
@@ -31,15 +46,38 @@ export class Speaker {
   set volume(v: number) { this.audio.volume = Math.max(0, Math.min(1, v)); }
 
   say(text: string) {
+    text = text.trim();
+    const early = this.ahead?.text === text;
+    const p = early ? this.ahead!.p : this.fetch(text);
+    if (!early) this.discard();
+    this.ahead = undefined;
+    this.queue.push({ text, p, at: Date.now(), early, queued: this.busy });
+    if (!this.busy) void this.next();
+  }
+
+  // Starts fetching a line that is probably about to end. say() with the same text uses it.
+  prefetch(text: string) {
+    text = text.trim();
+    if (!text || this.ahead?.text === text) return;
+    this.discard();
+    this.ahead = { text, p: this.fetch(text) };
+  }
+
+  private fetch(text: string) {
     const p = this.hooks.fetchAudio(text);
     p.catch(() => { /* reported when its turn comes */ });
-    this.queue.push(p);
-    if (!this.busy) void this.next();
+    return p;
+  }
+
+  private discard() {
+    this.ahead?.p.then((r) => r.body?.cancel().catch(() => {}), () => {});
+    this.ahead = undefined;
   }
 
   stop() {
     this.gen++;
     this.queue = [];
+    this.discard();
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.cancel?.();
@@ -53,8 +91,8 @@ export class Speaker {
   }
 
   private async next() {
-    const p = this.queue.shift();
-    if (p === undefined) {
+    const line = this.queue.shift();
+    if (line === undefined) {
       this.busy = false;
       this.speaking(false);
       return;
@@ -67,12 +105,16 @@ export class Speaker {
     try {
       const res = await new Promise<Response>((done, fail) => {
         const timer = setTimeout(() => fail(new Error('Speech took too long to start')), STALL_MS);
-        p.then(done, fail).finally(() => clearTimeout(timer));
+        line.p.then(done, fail).finally(() => clearTimeout(timer));
       });
       clearTimeout(letGo);
       if (gen === this.gen) {
+        const readyMs = Date.now() - line.at;
         this.speaking(true);
-        await this.play(res, gen);
+        await this.play(res, gen, () => {
+          const { text, early, queued } = line;
+          try { this.hooks.onTiming?.({ chars: text.length, early, queued, readyMs, soundMs: Date.now() - line.at }); } catch { /* logging only */ }
+        });
       }
     } catch (e) {
       clearTimeout(letGo);
@@ -85,7 +127,7 @@ export class Speaker {
   }
 
   // Resolves when the line has been spoken or stopped; rejects when playback fails or stalls.
-  private async play(res: Response, gen: number) {
+  private async play(res: Response, gen: number, onSound: () => void) {
     const a = this.audio;
     let url = '';
     let watchdog: ReturnType<typeof setInterval> | undefined;
@@ -94,6 +136,7 @@ export class Speaker {
         this.cancel = done;
         a.onended = a.onpause = () => done();
         a.onerror = () => fail(new Error('Audio playback failed'));
+        a.onplaying = () => { a.onplaying = null; onSound(); };
         let at = -1, since = Date.now();
         watchdog = setInterval(() => {
           if (a.currentTime !== at) { at = a.currentTime; since = Date.now(); }
@@ -118,7 +161,7 @@ export class Speaker {
     } finally {
       clearInterval(watchdog);
       this.cancel = undefined;
-      a.onended = a.onpause = a.onerror = null;
+      a.onended = a.onpause = a.onerror = a.onplaying = null;
       if (gen === this.gen) { a.pause(); a.removeAttribute('src'); }
       if (url) URL.revokeObjectURL(url);
     }

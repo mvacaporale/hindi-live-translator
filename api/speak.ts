@@ -1,5 +1,11 @@
 // Vercel function: POST /api/speak with header x-passcode and JSON { text, style? } -> audio/mpeg
-import { handleSpeakRequest } from '../server/speak.js';
+import { handleSpeakRequest, warmSpeech } from '../server/speak.js';
+
+// GET keeps the function warm (see warmSpeech).
+export async function GET(): Promise<Response> {
+  await warmSpeech();
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+}
 
 export async function POST(request: Request): Promise<Response> {
   const body = await request.json().catch(() => ({}));

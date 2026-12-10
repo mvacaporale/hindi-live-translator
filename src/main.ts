@@ -1,7 +1,7 @@
 import './styles.css';
 import { startDemo } from './demo';
 import { romanize } from './romanize';
-import { initialState, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
+import { initialState, liveEntry, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
 import { Speaker } from './speaker';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
@@ -220,7 +220,24 @@ const speaker = new Speaker({
     settings.speak = false;
     applySettings();
   },
+  // Line end to first sound, per line, so voice speed can be judged from the usage log.
+  onTiming: (t) => log('voice', { ...t }),
 });
+// The line in progress has paused: fetch its speech now, so it can start as soon as the line ends.
+function prefetchSpeech() {
+  if (!settings.speak) return;
+  const live = liveEntry(state);
+  if (live?.who === 't' && live.tr) speaker.prefetch(live.tr);
+}
+// Keeps the speech function warm while the voice is on, so a line doesn't wait for a cold start.
+const WARM_MS = 4 * 60_000;
+let lastWarm = 0;
+function warmSpeech() {
+  if (!settings.speak || Date.now() - lastWarm < WARM_MS) return;
+  lastWarm = Date.now();
+  fetch('/api/speak', { method: 'GET', cache: 'no-store' }).catch(() => {});
+}
+setInterval(warmSpeech, 30_000);
 function speakNew() {
   const last = state.entries[state.entries.length - 1];
   if (!last || last.id <= spokenUpTo) return;
@@ -231,6 +248,7 @@ function speakNew() {
 }
 function setSpeak(on: boolean) {
   settings.speak = on;
+  if (on) warmSpeech();
   spokenUpTo = state.entries[state.entries.length - 1]?.id ?? 0; // never read out the backlog
   if (!on) speaker.stop();
   applySettings();
@@ -309,6 +327,7 @@ const translator = new Translator({
     return body;
   },
   onEvent: emit,
+  onPause: prefetchSpeech,
   onStatus: setStatus,
   onLevel: (rms) => { app.style.setProperty('--lvl', String(Math.min(1, rms * 4))); },
   onTrace: log,
