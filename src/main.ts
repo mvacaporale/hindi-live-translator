@@ -370,11 +370,17 @@ async function go() {
     layout: settings.layout, present: settings.present ? settings.deck : false, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
     build: myScript ?? 'dev', ua: navigator.userAgent,
   });
-  await translator.start(settings.device || undefined);
-  if (translator.isRunning) log('mic', { label: translator.micLabel });
-  if (settings.mic === 'ptt') translator.setPaused(true);
+  await listen();
   listDevices();
   render();
+}
+
+// Opens the mic and both lanes. Push to talk starts paused, also after switching mics.
+async function listen() {
+  await translator.start(settings.device || undefined);
+  if (!translator.isRunning) return;
+  log('mic', { label: translator.micLabel });
+  if (settings.mic === 'ptt') translator.setPaused(true);
 }
 
 function togglePause() {
@@ -638,10 +644,12 @@ function showUsageInfo() {
   $('usageInfo').textContent = usage.pending ? `${usage.pending} events waiting to upload` : '';
 }
 
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
 function alertInline(msg: string) {
   note = msg;
   showStatus();
-  setTimeout(() => { note = ''; showStatus(); }, 3000);
+  clearTimeout(noteTimer); // a newer message gets its full 3 s
+  noteTimer = setTimeout(() => { note = ''; showStatus(); }, 3000);
 }
 
 // ---- phone remote (src/remote.ts, server/remote.ts) ----
@@ -808,7 +816,7 @@ $<HTMLInputElement>('orig').addEventListener('change', (e) => { settings.orig = 
 $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
   settings.device = (e.target as HTMLSelectElement).value;
   applySettings();
-  if (translator.isRunning) { translator.stop(); await translator.start(settings.device || undefined); }
+  if (translator.isRunning) await listen(); // start() ends the current run first
 });
 $('gear').addEventListener('click', () => { listDevices(); showUsageInfo(); $('settings').hidden = false; });
 $('done').addEventListener('click', () => { $('settings').hidden = true; });
