@@ -5,7 +5,7 @@ Live English↔Hindi caption panel for teaching over a cast screen. See README.m
 ## Stack
 - Vite + TypeScript, no framework. `@google/genai` in the browser for Gemini Live.
 - `src/translator.ts` (mic → 16 kHz PCM worklet → two Live Translate sessions, target `hi` and `en`;
-  both are swapped for fresh ones every `ROTATE_MS` at a pause, because long sessions get slow and inaccurate;
+  both are swapped for fresh ones every `ROTATE_MS` at a pause, because long sessions get slow and inaccurate; a lane that sends no words for `STALL_VOICE_MS` of mic voice is swapped at once (Live Translate silently stalls);
   a line ends after `SILENCE_MS` of quiet judged by the transcripts and the mic level (capped by `HOLD_MS`); class Wi-Fi is flaky, so every connect has a timeout and is retried, and the panel only stops after `GIVE_UP_MS` without a connection: never make a single failed request stop it),
   `src/transcript.ts` (pure reducer: session events → caption entries; the lane that answers decides
   the speaker, unless `isEcho` says it only repeated or misheard its own target language; add a test from the usage log for every new mishearing pattern), `src/romanize.ts` (Devanagari → casual Latin), `src/main.ts` (UI, settings, pop-out),

@@ -16,6 +16,7 @@ export interface SessionSummary {
   lines: { you: number; class: number };
   medianFirstWordsMs: number | null; // speech heard → first translated words on screen
   reconnects: number;
+  stalls: number; // lanes restarted for going quiet
   errors: string[];
   flagged: number;
 }
@@ -42,6 +43,7 @@ export function summarize(events: StoredEvent[]): SessionSummary[] {
       lines: { you: lines.filter((e) => e.data.who === 't').length, class: lines.filter((e) => e.data.who === 's').length },
       medianFirstWordsMs: median(lanes.map((e) => e.data.firstSaidMs).filter((x): x is number => typeof x === 'number')),
       reconnects: es.filter((e) => e.kind === 'status' && e.data.status === 'reconnecting').length,
+      stalls: es.filter((e) => e.kind === 'stall').length,
       errors: es.filter((e) => e.kind === 'error' || (e.kind === 'status' && e.data.status === 'error'))
         .map((e) => String(e.data.message ?? e.data.detail ?? '')),
       flagged: es.filter((e) => e.kind === 'flag').length,

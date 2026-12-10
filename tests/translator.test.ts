@@ -183,6 +183,78 @@ describe('Translator session refresh', () => {
     expect(made).toHaveLength(4);
   });
 
+  const hears = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { inputTranscription: { text } } });
+  // `ms` of voice, as speech: a short gap after every 400 ms keeps the room's noise floor low.
+  async function talk(ms: number, answer = true, lanes = ['hi', 'en']) {
+    for (let i = 0; i < ms / 100; i++) {
+      sendMic();
+      if (answer && i % 10 === 0) open().filter((s) => lanes.includes(s.lane)).forEach((s) => hears(s, ' word'));
+      await vi.advanceTimersByTimeAsync(100);
+      if (i % 4 === 3) { micRms = 0.003; sendMic(); micRms = 0.1; await vi.advanceTimersByTimeAsync(100); }
+    }
+  }
+
+  it('leaves lanes alone while they keep answering', async () => {
+    const { traces } = await startTranslator();
+    await talk(30_000);
+    expect(made).toHaveLength(2);
+    expect(traces).not.toContain('stall');
+  });
+
+  it('swaps a lane that goes quiet while someone is talking, and only that lane', async () => {
+    const { events, traces, status } = await startTranslator();
+    const [hi, en] = ['hi', 'en'].map((l) => made.find((s) => s.lane === l)!);
+    await talk(8000, true, ['en']); // en answers, hi has stalled
+    expect(traces).toContain('stall');
+    expect(hi.closed).toBe(true);
+    expect(en.closed).toBe(false);
+    const hi2 = open().find((s) => s.lane === 'hi')!;
+    expect(hi2).toBeDefined();
+    expect(events).toContainEqual({ type: 'turn', lane: 'hi' });
+    expect(status).toEqual(['connecting', 'listening']); // no "reconnecting" flash
+    const before = hi2.audio;
+    sendMic();
+    expect(hi2.audio).toBe(before + 1);
+    says(hi2, 'नमस्ते');
+    expect(events.at(-1)).toEqual({ type: 'output', lane: 'hi', text: 'नमस्ते' });
+  });
+
+  it('does not count silence or a paused panel as being ignored', async () => {
+    const { t } = await startTranslator();
+    micRms = 0; // nobody talking
+    for (let i = 0; i < 200; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    micRms = 0.1;
+    t.setPaused(true);
+    for (let i = 0; i < 200; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(made).toHaveLength(2);
+  });
+
+  it('waits longer each time a fresh session stays quiet too (not speech), then resets on words', async () => {
+    const { traces } = await startTranslator();
+    await talk(6100, false);
+    expect(traces.filter((k) => k === 'stall')).toHaveLength(2); // both lanes, after 6 s of voice
+    await talk(6100, false);
+    expect(traces.filter((k) => k === 'stall')).toHaveLength(2); // now waits 12 s
+    await talk(6100, false);
+    expect(traces.filter((k) => k === 'stall')).toHaveLength(4);
+    open().forEach((s) => hears(s, 'hi'));
+    await talk(6100, false);
+    expect(traces.filter((k) => k === 'stall')).toHaveLength(6); // back to 6 s
+  });
+
+  it('keeps the stuck session if a fresh one cannot be opened, and tries again later', async () => {
+    const { t, traces } = await startTranslator();
+    failConnect = true;
+    await talk(13_000, false);
+    expect(traces).toContain('stall_failed');
+    expect(open()).toHaveLength(2);
+    expect(t.isRunning).toBe(true);
+    failConnect = false;
+    await talk(6100, false);
+    expect(made.filter((s) => s.closed)).toHaveLength(2);
+    expect(open()).toHaveLength(2);
+  });
+
   const drop = (s: FakeSession) => { s.closed = true; s.callbacks.onclose({ code: 1006, reason: '' }); };
 
   it('comes back by itself when both lanes drop and the first reconnects fail (class Wi-Fi)', async () => {

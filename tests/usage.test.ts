@@ -66,7 +66,7 @@ describe('usage export', () => {
     expect(r.body.events).toHaveLength(8);
     expect(r.body.sessions).toEqual([{
       sid: 's1', start: rows[0].t, end: rows[7].t, minutes: 3,
-      lines: { you: 1, class: 1 }, medianFirstWordsMs: 900, reconnects: 1,
+      lines: { you: 1, class: 1 }, medianFirstWordsMs: 900, reconnects: 1, stalls: 0,
       errors: ['Connection keeps dropping'], flagged: 1,
     }]);
   });
