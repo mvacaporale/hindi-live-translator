@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialState, liveEntry, reduce, type TranscriptEvent } from '../src/transcript';
+import { initialState, liveEntry, offTrack, reduce, unloop, type TranscriptEvent } from '../src/transcript';
 
 const run = (evs: TranscriptEvent[]) => evs.reduce(reduce, initialState());
 
@@ -142,7 +142,7 @@ describe('transcript', () => {
   });
 
   it('cuts a long translation at a sentence end', () => {
-    const long = 'This is a long sentence that keeps going. '.repeat(7).trim();
+    const long = [1, 2, 3, 4, 5, 6, 7].map((n) => `This is long sentence ${n} that keeps going.`).join(' ');
     const s = run([
       { type: 'input', lane: 'en', text: 'बहुत लंबा' },
       { type: 'output', lane: 'en', text: long },
@@ -230,5 +230,44 @@ describe('typed lines', () => {
     s = reduce(s, { type: 'output', lane: 'hi', text: 'सुप्रभात' });
     s = reduce(s, { type: 'turn', lane: 'hi' });
     expect(s.entries[1]).toMatchObject({ id: 2, src: 'Good morning', tr: 'सुप्रभात' });
+  });
+
+  // Pixel 6 log, 2026-12-10: the class's Hindi heard as Vietnamese by both lanes, flagged as
+  // "English → हिंदी" ("it said English when it was actually Hindi").
+  it('treats Hindi heard as Vietnamese as the class, not as English', () => {
+    const viet = 'đấy là vậy. À vậy vậy. Thế thì cũng thôi. Và đấy là là tôi cũng bảo thế.';
+    let s = run([
+      { type: 'input', lane: 'hi', text: viet },
+      { type: 'input', lane: 'en', text: viet },
+    ]);
+    expect(liveEntry(s)?.who).toBe('s');
+    s = run([
+      { type: 'input', lane: 'hi', text: viet },
+      { type: 'input', lane: 'en', text: viet },
+      { type: 'output', lane: 'hi', text: 'यही है तो। अरे तो तो। तो तो भी ठीक है।' },
+      { type: 'output', lane: 'en', text: "That's it. Oh, so so. So it's fine too." },
+    ]);
+    expect(liveEntry(s)?.who).toBe('s');
+    s = reduce(reduce(s, { type: 'turn', lane: 'hi' }), { type: 'turn', lane: 'en' });
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's', tr: "That's it. Oh, so so. So it's fine too." })]);
+  });
+
+  it('still treats plain English as yours', () => {
+    expect(offTrack('Okay everyone, today we are going to read the story about the river and the mountain.')).toBeNull();
+  });
+
+  it('shows a looping line once or twice, not a minute of it', () => {
+    const loop = 'Huh? So that\'s it. ' + "Oh, so that's it. So that's it. ".repeat(12) + 'Should I go?';
+    expect(unloop(loop)).toBe("Huh? So that's it. Oh, so that's it. So that's it. Oh, so that's it. So that's it. Should I go?");
+    expect(unloop('No. No. No. No.')).toBe('No. No. ');
+    expect(unloop('One. Two. Three.')).toBe('One. Two. Three.');
+  });
+
+  it('spots a lane hearing the wrong language or looping', () => {
+    expect(offTrack('À vậy. Thế thì vậy. Thế thì mình cũng thấy. Thật ra thì nó cũng rất là bình thường thôi.')).toBe('language');
+    expect(offTrack('啊,这个啊,我我不想再来了,所以我也觉得哎呀,我也不是那样的人,我也不是嗯那我就算了,所以我也觉得哎呀我也不是')).toBe('language');
+    expect(offTrack("So that's it. ".repeat(10))).toBe('loop');
+    expect(offTrack('आज हम नदी और पहाड़ की कहानी पढ़ेंगे, फिर सब बताएंगे कि उन्हें क्या पसंद आया।')).toBeNull();
+    expect(offTrack('Thế thì')).toBeNull(); // too little to judge
   });
 });
