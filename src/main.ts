@@ -9,6 +9,7 @@ import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } f
 import { summarize } from '../server/usageSummary';
 import { RemoteClient, RemoteHost, type ClientView, type Command, type HostState } from './remote';
 import { isCode, newCode } from '../server/remoteCode';
+import { refused } from './http';
 
 // ---- settings (defaults are the picks from the mockup) ----
 interface Settings {
@@ -318,10 +319,10 @@ const translator = new Translator({
   async getToken(lane) {
     const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass(), 'x-lane': lane } });
     const body = await r.json().catch(() => ({}));
-    if (r.status === 401) setPass('');
+    if (refused(r.status, body, [401])) setPass('');
     if (!r.ok) {
       // Wrong passcode or a server that isn't set up won't fix itself; anything else is retried.
-      const fatal = r.status === 401 || r.status === 400 || r.status === 500;
+      const fatal = refused(r.status, body, [401, 400, 500]);
       throw Object.assign(new Error(body.error || `Token request failed (${r.status})`), { fatal });
     }
     return body;

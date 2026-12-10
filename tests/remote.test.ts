@@ -122,4 +122,26 @@ describe('laptop and phone', () => {
     expect(onError).toHaveBeenCalledWith('Wrong passcode.', true);
     expect(client.code).toBe('');
   });
+
+  it('keeps going through a host crash page (plain-text 500), unlike the server saying it is not set up', async () => {
+    const real = fakeServer();
+    let crashes = 1;
+    const fetch: Fetch = async (url, init) => {
+      if (crashes > 0 && init?.method !== 'POST') { crashes--; return new Response('A server error has occurred', { status: 500 }); }
+      return real(url, init);
+    };
+    const cmds: unknown[] = [];
+    const host = new RemoteHost({ fetch, passcode: () => 'chai', onCmd: (c) => cmds.push(c), onRemote: () => {} });
+    const client = new RemoteClient({ fetch: real, passcode: () => 'chai', onView: () => {}, onError: () => {} });
+    host.start('8642', state);
+    client.join('8642');
+    await until(() => crashes === 0);
+    expect(host.running).toBe(true);
+    await until(() => cmds.length === 0 && host.running);
+    await new Promise((r) => setTimeout(r, 1200)); // past the retry pause
+    expect(await client.send({ do: 'next' })).toBe(true);
+    await until(() => cmds.length === 1);
+    host.stop();
+    client.leave();
+  });
 });

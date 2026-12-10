@@ -81,6 +81,9 @@ export class Speaker {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.cancel?.();
+    // A line still being fetched may have kept the mic held from the line before it: let it go now
+    // (switching the voice off must not leave the panel deaf for up to STALL_MS).
+    this.speaking(false);
   }
 
   private on = false;
@@ -108,7 +111,8 @@ export class Speaker {
         line.p.then(done, fail).finally(() => clearTimeout(timer));
       });
       clearTimeout(letGo);
-      if (gen === this.gen) {
+      if (gen !== this.gen) res.body?.cancel().catch(() => {}); // stopped meanwhile: don't download it
+      else {
         const readyMs = Date.now() - line.at;
         this.speaking(true);
         await this.play(res, gen, () => {
