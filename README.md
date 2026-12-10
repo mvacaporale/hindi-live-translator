@@ -53,7 +53,9 @@ rather than scrolling to the small text under it.
   sessions drop more than 12 times in a minute, or when the first connect after Start fails for
   30 s. A wrong passcode is not retried. When the phone comes back online or the app comes back
   on screen (a backgrounded app's timers run slow), a waiting retry runs at once and a connect
-  hanging for over 4 s is abandoned for a fresh one; the 2-minute clock restarts then.
+  hanging for over 4 s is abandoned for a fresh one; the 2-minute clock restarts then. Android
+  freezes the app when it is off screen (even switching apps to paste a log), so after more than
+  3 s away both sessions are also swapped for fresh ones at the next pause.
 - **Sessions are refreshed every 3 minutes.** A Live session remembers all the audio it has heard,
   and translation gets slower and less accurate as that grows. So both lanes are swapped for new
   sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
@@ -86,7 +88,8 @@ rather than scrolling to the small text under it.
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the gear gets a red dot and the button reads "Update ready: reload".
 - **New chat.** The speech-bubble button in the top bar clears the captions, starts a new session in
-  the usage log, and swaps both Live sessions for fresh ones at the next pause.
+  the usage log, and swaps both Live sessions for fresh ones at the next pause (unless they opened
+  in the last 15 s, e.g. New chat right after Start or a reconnect: those are kept).
 - **Spoken Hindi (optional).** The speaker button in the top bar (or the setting "Speak Hindi
   translations aloud") reads each finished Hindi caption aloud through ElevenLabs, one at a time
   (`src/speaker.ts`, `POST /api/speak` in `server/speak.ts`, model `eleven_flash_v2_5` with
@@ -188,7 +191,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt; the message says whether the `token` or the `session` step hung), `retry_now`, `hidden`/`visible` (app off/on screen), `offline`/`online`, `offtrack` (a lane restarted for the wrong language or a loop; `why`, last heard words), `offtrack_failed`, `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt; the message says whether the `token` or the `session` step hung), `retry_now`, `hidden`/`visible` (app off/on screen; `awayMs`), `connect_late` (a connect that answered after it was given up on; closed unused), `offline`/`online`, `offtrack` (a lane restarted for the wrong language or a loop; `why`, last heard words), `offtrack_failed`, `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
   first sound, `readyMs` until the audio arrived, `early` if it was fetched before the line ended,
   `queued` if it waited behind another line)
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
