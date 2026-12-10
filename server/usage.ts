@@ -6,7 +6,7 @@
 import { neon } from '@neondatabase/serverless';
 import { summarize } from './usageSummary.js';
 
-export interface UsageEnv {
+interface UsageEnv {
   APP_PASSCODE?: string;
   DATABASE_URL?: string;
 }
@@ -20,7 +20,7 @@ export interface UsageDb {
   since(from: Date): Promise<StoredEvent[]>;
 }
 
-export const MAX_EVENTS = 500;
+const MAX_EVENTS = 500;
 const MAX_TEXT = 2000;
 const MAX_DATA = 8000;
 
@@ -36,7 +36,7 @@ const SCHEMA = [
   'create index if not exists usage_events_sid on usage_events (sid)',
 ];
 
-export function neonDb(url: string): UsageDb {
+function neonDb(url: string): UsageDb {
   const sql = neon(url);
   let ready: Promise<unknown> | undefined;
   const init = () => (ready ??= (async () => { for (const q of SCHEMA) await sql.query(q); })().catch((e) => { ready = undefined; throw e; }));
@@ -75,7 +75,7 @@ function clean(e: unknown): StoredEvent | null {
   return { sid, t: time.toISOString(), kind, data: d };
 }
 
-export interface UsageResult { status: number; body: Record<string, unknown> }
+interface UsageResult { status: number; body: Record<string, unknown> }
 
 function gate(passcode: string | null, env: UsageEnv): UsageResult | null {
   if (!env.APP_PASSCODE) return { status: 500, body: { error: 'Server is missing APP_PASSCODE.' } };

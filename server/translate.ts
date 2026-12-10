@@ -3,22 +3,22 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { TokenEnv } from './token.js';
 
-export interface TranslateEnv extends TokenEnv {
+interface TranslateEnv extends TokenEnv {
   GEMINI_TEXT_MODEL?: string;
 }
 
 // Fast Flash models, tried in order until one answers. The SDK defaults to API v1, where newer
 // and alias model ids 404, so calls go to v1beta. The model that worked is remembered.
 export const TEXT_MODEL = 'gemini-3.8-flash';
-export const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest'];
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest'];
 export const MAX_CHARS = 500;
-export const INSTRUCTION =
+const INSTRUCTION =
   'You translate what a teacher types in English into Hindi, to be read aloud to Hindi-speaking ' +
   'children in the classroom. Use natural, simple, everyday spoken Hindi in Devanagari script, the ' +
   'way the teacher would say it. Keep names as they are. Reply with only the Hindi, no quotes, ' +
   'notes or romanization.';
 
-export type TranslateText = (apiKey: string, text: string, model: string) => Promise<string>;
+type TranslateText = (apiKey: string, text: string, model: string) => Promise<string>;
 
 // Least thinking each model family accepts; a model that refuses it is retried without.
 const fastThinking = (m: string) => (/gemini-2\./.test(m) ? { thinkingBudget: 0 } : { thinkingLevel: ThinkingLevel.MINIMAL });
@@ -51,7 +51,7 @@ export const geminiTranslate: TranslateText = async (apiKey, text, model) => {
   throw new Error(errors.join(' | '));
 };
 
-export interface TranslateResult {
+interface TranslateResult {
   status: number;
   body: { hi?: string; error?: string };
 }

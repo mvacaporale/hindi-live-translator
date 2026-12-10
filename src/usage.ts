@@ -19,7 +19,7 @@ export interface UsageStore {
   set(v: string): void;
 }
 
-export const localStore: UsageStore = {
+const localStore: UsageStore = {
   get: () => { try { return localStorage.getItem(QUEUE_KEY); } catch { return null; } },
   set: (v) => { try { localStorage.setItem(QUEUE_KEY, v); } catch { /* full or private window */ } },
 };
@@ -88,7 +88,7 @@ export class UsageLog {
 // Follows each lane's raw output (before the caption logic picks a winner), so later analysis
 // can see what each lane heard and said, including echoes and speech that never got translated.
 // firstSaidMs: from the lane's first heard words to its first translated words.
-export interface LaneRecord {
+interface LaneRecord {
   lane: Lane;
   heard: string;
   said: string;
@@ -128,7 +128,7 @@ export class LaneTracker {
 
 // A chat cuts off long pastes, so "Copy" keeps only the newest sessions that fit in maxChars
 // (at least the newest one, whatever its size). Sessions and events stay oldest first.
-export const PASTE_CHARS = 20_000;
+const PASTE_CHARS = 20_000;
 export function recentForPaste<S extends { sid: string }, E extends { sid: string }>(
   body: { sessions: S[]; events: E[] }, maxChars = PASTE_CHARS,
 ): { sessions: S[]; events: E[] } {

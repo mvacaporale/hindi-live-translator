@@ -10,7 +10,7 @@ export type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'reconnect
 
 interface TokenInfo { token: string; model: string }
 
-export interface TranslatorHooks {
+interface TranslatorHooks {
   getToken(lane: Lane): Promise<TokenInfo>;
   onEvent(ev: TranscriptEvent): void;
   // A line has been quiet for EARLY_MS (no new words, mic quiet) but isn't over yet. The panel uses
@@ -52,11 +52,11 @@ export const DRAIN_MS = 3000;
 // no words at all (not even what it heard), its session is swapped for a fresh one. Both lanes
 // send what they heard whatever the language, so a healthy lane is never quiet that long. If the
 // fresh session stays quiet too (music, not speech), the wait doubles each time, up to STALL_MAX_MS.
-export const STALL_VOICE_MS = 6000;
+const STALL_VOICE_MS = 6000;
 const STALL_MAX_MS = 60_000;
 // A lane that hears the wrong language or loops (see offTrack) is swapped too, at most once per
 // OFFTRACK_WAIT_MS at first, the wait doubling while fresh sessions keep getting it wrong.
-export const OFFTRACK_WAIT_MS = 20_000;
+const OFFTRACK_WAIT_MS = 20_000;
 const OFFTRACK_MAX_MS = 2 * 60_000;
 const RECENT_CHARS = 300;
 const BLOCK_MS = 100; // each mic block is 100 ms of audio
@@ -65,7 +65,7 @@ const BLOCK_MS = 100; // each mic block is 100 ms of audio
 // could not be opened for GIVE_UP_MS, or the start screen's first try fails for START_GIVE_UP_MS.
 export const OPEN_TIMEOUT_MS = 12_000;
 export const GIVE_UP_MS = 2 * 60_000;
-export const START_GIVE_UP_MS = 30_000;
+const START_GIVE_UP_MS = 30_000;
 const RETRY_MAX_MS = 5000;
 const HUNG_MS = 4000; // a connect this old when the network comes back is presumed hung
 // Sessions that open but drop again at once, this many times in a minute, also stop the panel.

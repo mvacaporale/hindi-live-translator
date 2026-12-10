@@ -8,9 +8,9 @@ export interface TokenEnv {
   APP_PASSCODE?: string;
 }
 
-export type CreateToken = (apiKey: string, lane: Lane) => Promise<string>;
+type CreateToken = (apiKey: string, lane: Lane) => Promise<string>;
 
-export const createGeminiToken: CreateToken = async (apiKey, lane) => {
+const createGeminiToken: CreateToken = async (apiKey, lane) => {
   const ai = new GoogleGenAI({ apiKey });
   const now = Date.now();
   const token = await ai.authTokens.create({
@@ -29,7 +29,7 @@ export const createGeminiToken: CreateToken = async (apiKey, lane) => {
   return token.name;
 };
 
-export interface TokenResult {
+interface TokenResult {
   status: number;
   body: { token?: string; model?: string; error?: string };
 }
