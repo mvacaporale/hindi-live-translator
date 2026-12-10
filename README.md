@@ -48,6 +48,12 @@ rather than scrolling to the small text under it.
   first and the swap waits for a pause between lines, so nothing is missed and the status never
   leaves "Listening". If new sessions can't be opened, the current ones carry on and it tries
   again 30 s later.
+- **A lane that goes quiet is restarted.** Live Translate sometimes stops sending anything while
+  its session stays open (no error, no close; Google Translate's live mode does the same, often
+  within a minute). Both lanes always send back what they heard, so once the mic has heard 6 s of
+  voice (`STALL_VOICE_MS`) and a lane has sent no words at all, that lane alone is swapped for a
+  fresh session, without leaving "Listening". If the new one is quiet too (music, not speech), the
+  wait doubles each time, up to a minute, and resets once words come back.
 
 - **Echoes are ignored.** Even with `echoTargetLanguage` off, a lane sometimes repeats words that
   are already in its target language (Hindi heard by the into-Hindi lane comes back as Hindi). The
@@ -161,7 +167,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `voice_error`
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
   pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
   shows ⚑ afterwards.

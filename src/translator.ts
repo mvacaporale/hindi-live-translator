@@ -37,6 +37,15 @@ const VOICE_OVER_FLOOR = 2.5;
 export const ROTATE_MS = 3 * 60_000;
 const ROTATE_CHECK_MS = 5000;
 const ROTATE_RETRY_MS = 30_000;
+// Live Translate sometimes goes quiet while the session stays open: no error, no close, just no
+// more words back (Google Translate's live mode shows the same thing, often within a minute). So
+// each lane is watched: once the mic has heard STALL_VOICE_MS of voice and that lane has sent back
+// no words at all (not even what it heard), its session is swapped for a fresh one. Both lanes
+// send what they heard whatever the language, so a healthy lane is never quiet that long. If the
+// fresh session stays quiet too (music, not speech), the wait doubles each time, up to STALL_MAX_MS.
+export const STALL_VOICE_MS = 6000;
+const STALL_MAX_MS = 60_000;
+const BLOCK_MS = 100; // each mic block is 100 ms of audio
 // Class Wi-Fi drops connections and sometimes leaves a request hanging, so opening a session is
 // given this long, then tried again. The panel only stops (and shows Start again) when a lane
 // could not be opened for GIVE_UP_MS, or the start screen's first try fails for START_GIVE_UP_MS.
@@ -92,6 +101,9 @@ export class Translator {
   private rotateAt = 0; // when the sessions are next due to be replaced
   private rotating = false;
   private rotateTimer?: ReturnType<typeof setInterval>;
+  private unanswered: Record<Lane, number> = { hi: 0, en: 0 }; // ms of voice since the lane last sent words
+  private stallLimit: Record<Lane, number> = { hi: STALL_VOICE_MS, en: STALL_VOICE_MS };
+  private reviving: Partial<Record<Lane, boolean>> = {};
 
   constructor(private hooks: TranslatorHooks) {}
 
@@ -174,7 +186,14 @@ export class Translator {
     this.hooks.onLevel(rms);
     // The floor follows the quietest recent level: it drops at once and creeps back up slowly.
     this.noiseFloor = Math.max(VOICE_MIN_RMS / 4, Math.min(rms, this.noiseFloor * 1.01));
-    if (rms > Math.max(VOICE_MIN_RMS, this.noiseFloor * VOICE_OVER_FLOOR)) this.lastVoice = Date.now();
+    if (rms > Math.max(VOICE_MIN_RMS, this.noiseFloor * VOICE_OVER_FLOOR)) {
+      this.lastVoice = Date.now();
+      for (const l of LANES) {
+        if (!this.sessions[l] || this.reviving[l]) continue;
+        this.unanswered[l] += BLOCK_MS;
+        if (this.unanswered[l] >= this.stallLimit[l]) void this.revive(l);
+      }
+    }
     const data = toBase64(pcm);
     for (const s of Object.values(this.sessions)) {
       s?.sendRealtimeInput({ audio: { data, mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
@@ -261,11 +280,33 @@ export class Translator {
       const old = this.sessions[l];
       this.sessions[l] = this.fresh[l];
       delete this.fresh[l];
+      this.unanswered[l] = 0;
       old?.close();
     }
     this.rotateAt = Date.now() + ROTATE_MS;
     this.trace('refresh');
     if (DEBUG) console.log('sessions refreshed');
+  }
+
+  // Swaps a lane that stopped answering for a fresh session (a waiting replacement if there is one).
+  private async revive(lane: Lane) {
+    this.reviving[lane] = true;
+    this.trace('stall', { lane, voiceMs: this.unanswered[lane] });
+    try {
+      const s = this.fresh[lane] ?? await this.open(lane);
+      if (this.fresh[lane] === s) delete this.fresh[lane];
+      const old = this.sessions[lane];
+      if (this.stopped || !old) { s.close(); return; } // stopped, or it dropped and is reconnecting
+      this.sessions[lane] = s;
+      old.close();
+      this.endLine(lane);
+      this.stallLimit[lane] = Math.min(this.stallLimit[lane] * 2, STALL_MAX_MS);
+    } catch (e) {
+      this.trace('stall_failed', { lane, message: (e as Error).message }); // try again after more voice
+    } finally {
+      this.unanswered[lane] = 0;
+      this.reviving[lane] = false;
+    }
   }
 
   private onMessage(lane: Lane, session: Session, m: LiveServerMessage) {
@@ -274,6 +315,7 @@ export class Translator {
     if (DEBUG) console.log(`[${lane}]`, JSON.stringify({ ...m, serverContent: { ...m.serverContent, modelTurn: undefined } }));
     const c = m.serverContent;
     const heard = c?.inputTranscription?.text, said = c?.outputTranscription?.text;
+    if (heard || said) { this.unanswered[lane] = 0; this.stallLimit[lane] = STALL_VOICE_MS; }
     if (heard) this.hooks.onEvent({ type: 'input', lane, text: heard });
     if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
     if (c?.turnComplete) this.endLine(lane);
@@ -320,6 +362,7 @@ export class Translator {
     if (this.stopped) return;
     try {
       await this.connect(lane, GIVE_UP_MS);
+      this.unanswered[lane] = 0;
       if (this.stopped || LANES.some((l) => !this.sessions[l])) return; // the other lane is still coming back
       this.hooks.onStatus(this.paused ? 'paused' : 'listening');
     } catch (err) {
