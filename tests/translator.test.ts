@@ -46,7 +46,7 @@ const open = () => made.filter((s) => !s.closed);
 const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
 
 async function startTranslator() {
-  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
+  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS } = await import('../src/translator');
   const pauses: string[] = [];
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
@@ -60,7 +60,7 @@ async function startTranslator() {
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, pauses, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
+  return { t, events, status, traces, pauses, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -112,7 +112,7 @@ describe('Translator session refresh', () => {
   });
 
   it('waits for the line in progress to end before swapping', async () => {
-    const { events, ROTATE_MS, SILENCE_MS } = await startTranslator();
+    const { events, ROTATE_MS, SILENCE_MS, DRAIN_MS } = await startTranslator();
     const hi = made.find((s) => s.lane === 'hi')!;
     await vi.advanceTimersByTimeAsync(ROTATE_MS - 500);
     // Someone keeps talking across the moment the swap is due.
@@ -124,6 +124,7 @@ describe('Translator session refresh', () => {
     expect(events.filter((e) => e.type === 'output')).toHaveLength(20);
     await vi.advanceTimersByTimeAsync(SILENCE_MS + 100);
     expect(events.at(-1)).toEqual({ type: 'turn', lane: 'hi' });
+    await vi.advanceTimersByTimeAsync(DRAIN_MS);
     expect(hi.closed).toBe(true);
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
   });
@@ -165,11 +166,11 @@ describe('Translator session refresh', () => {
   });
 
   it('swaps in fresh sessions straight away for a new chat', async () => {
-    const { t } = await startTranslator();
+    const { t, DRAIN_MS } = await startTranslator();
     await vi.advanceTimersByTimeAsync(20_000);
     const first = [...made];
     t.freshStart();
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(100 + DRAIN_MS);
     expect(first.every((s) => s.closed)).toBe(true);
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
   });
@@ -220,7 +221,43 @@ describe('Translator session refresh', () => {
     expect(hi.closed).toBe(false);
   });
 
-  it('ignores anything a replaced session still sends', async () => {
+  it('still uses the last words a replaced session sends just after the swap', async () => {
+    const { t, events, DRAIN_MS, SILENCE_MS } = await startTranslator();
+    await vi.advanceTimersByTimeAsync(20_000);
+    const hi = made.find((s) => s.lane === 'hi')!;
+    says(hi, 'पहली बात');
+    await vi.advanceTimersByTimeAsync(SILENCE_MS + 100); // line ends on the pause
+    t.freshStart(); // New chat (or the 3-minute refresh) right then
+    await vi.advanceTimersByTimeAsync(100);
+    expect(open()).toHaveLength(4); // old ones still finishing
+    sendMic();
+    expect(hi.audio).toBe(0); // but they get no more audio
+    says(hi, ' और आखिरी शब्द'); // Live Translate's late tail
+    expect(events.filter((e) => e.type === 'output').map((e) => (e as { text: string }).text)).toEqual(['पहली बात', ' और आखिरी शब्द']);
+    await vi.advanceTimersByTimeAsync(DRAIN_MS);
+    expect(hi.closed).toBe(true);
+    expect(events.at(-1)).toEqual({ type: 'turn', lane: 'hi' }); // the tail became a finished line
+    expect(open()).toHaveLength(2);
+  });
+
+  it('does not replace a lane again that reconnected after the refresh was asked for', async () => {
+    const { t, traces } = await startTranslator();
+    await vi.advanceTimersByTimeAsync(60_000);
+    let release!: () => void;
+    hangUntil = new Promise((r) => { release = r; });
+    drop(made.find((s) => s.lane === 'en')!); // en is reconnecting (slowly) when the app comes back
+    await vi.advanceTimersByTimeAsync(600);
+    hangUntil = null;
+    t.freshStart(true);
+    release();
+    await vi.advanceTimersByTimeAsync(6000); // en back; the next refresh check runs
+    expect(traces.filter((k) => k === 'refresh')).toHaveLength(1);
+    const lanes = made.map((s) => s.lane);
+    expect(lanes.filter((l) => l === 'en')).toHaveLength(2); // first + the reconnect, no third
+    expect(lanes.filter((l) => l === 'hi')).toHaveLength(2); // first + its replacement
+  });
+
+  it('ignores anything a replaced session sends once it has had its few seconds', async () => {
     const { events, ROTATE_MS } = await startTranslator();
     const old = made[0];
     await vi.advanceTimersByTimeAsync(ROTATE_MS + 10_000);

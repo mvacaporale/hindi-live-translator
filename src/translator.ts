@@ -43,6 +43,9 @@ export const ROTATE_MS = 3 * 60_000;
 const ROTATE_CHECK_MS = 5000;
 const ROTATE_RETRY_MS = 30_000;
 const FRESH_MS = 15_000;
+// A replaced session is not closed at once: Live Translate's last words can come a few seconds
+// after the line ended, so it is told the audio has ended and its words are still used for this long.
+export const DRAIN_MS = 3000;
 // Live Translate sometimes goes quiet while the session stays open: no error, no close, just no
 // more words back (Google Translate's live mode shows the same thing, often within a minute). So
 // each lane is watched: once the mic has heard STALL_VOICE_MS of voice and that lane has sent back
@@ -116,6 +119,8 @@ export class Translator {
   private lastVoice = 0; // when the mic last heard a voice
   private noiseFloor = VOICE_MIN_RMS;
   private fresh: Partial<Record<Lane, Session>> = {}; // connected replacements waiting for a quiet moment
+  private draining: Partial<Record<Lane, Session>> = {}; // replaced sessions finishing their last words
+  private drainTimers = new Set<ReturnType<typeof setTimeout>>();
   private rotateAt = 0; // when the sessions are next due to be replaced
   private openedAt: Record<Lane, number> = { hi: 0, en: 0 }; // when each lane's current session opened
   private rotating = false;
@@ -197,7 +202,7 @@ export class Translator {
   // `force` swaps them anyway: after the app was off screen they may be open but no longer working.
   freshStart(force = false) {
     if (!force && LANES.every((l) => this.sessions[l] && Date.now() - this.openedAt[l] < FRESH_MS)) return;
-    this.rotateAt = 0;
+    this.rotateAt = Date.now(); // a lane that opens after this (a reconnect) is fresh already
     void this.rotate();
   }
 
@@ -228,9 +233,12 @@ export class Translator {
     this.silence = {};
     this.early = {};
     clearInterval(this.rotateTimer);
-    for (const s of [...Object.values(this.sessions), ...Object.values(this.fresh)]) s?.close();
+    for (const t of this.drainTimers) clearTimeout(t);
+    this.drainTimers.clear();
+    for (const s of [...Object.values(this.sessions), ...Object.values(this.fresh), ...Object.values(this.draining)]) s?.close();
     this.sessions = {};
     this.fresh = {};
+    this.draining = {};
     this.stream?.getTracks().forEach((t) => t.stop());
     closeCtx(this.ctx);
     this.ctx = undefined;
@@ -358,15 +366,18 @@ export class Translator {
     return session;
   }
 
-  // Replaces both sessions once they are due. Runs every few seconds and after each line, and
-  // only swaps while no line is in progress on either lane.
+  // Replaces the sessions once they are due. Runs every few seconds and after each line, and
+  // only swaps while no line is in progress on either lane. A lane whose session opened after the
+  // refresh was due (it reconnected meanwhile) is fresh already and is left alone.
   private async rotate() {
     if (this.stopped || this.rotating || Date.now() < this.rotateAt) return;
     if (LANES.some((l) => !this.sessions[l])) return; // a lane is reconnecting
+    const due = LANES.filter((l) => this.openedAt[l] < this.rotateAt);
+    if (!due.length) { this.rotateAt = Math.min(...LANES.map((l) => this.openedAt[l])) + ROTATE_MS; return; }
     const run = this.run;
     this.rotating = true;
     try {
-      await Promise.all(LANES.map(async (l) => {
+      await Promise.all(due.map(async (l) => {
         if (this.fresh[l]) return;
         const s = await this.open(l);
         if (this.gone(run)) s.close();
@@ -381,18 +392,31 @@ export class Translator {
     if (this.gone(run)) return;
     this.rotating = false;
     const quiet = !Object.keys(this.silence).length;
-    if (!quiet || LANES.some((l) => !this.fresh[l] || !this.sessions[l])) return;
-    for (const l of LANES) {
+    if (!quiet || due.some((l) => !this.fresh[l] || !this.sessions[l])) return;
+    for (const l of due) {
       const old = this.sessions[l];
       this.sessions[l] = this.fresh[l];
       this.openedAt[l] = Date.now();
       delete this.fresh[l];
       this.unanswered[l] = 0;
-      old?.close();
+      if (old) this.drain(l, old);
     }
     this.rotateAt = Date.now() + ROTATE_MS;
     this.trace('refresh');
     if (DEBUG) console.log('sessions refreshed');
+  }
+
+  // Lets a replaced session finish: no more audio, its last words still count, closed after DRAIN_MS.
+  private drain(lane: Lane, old: Session) {
+    this.draining[lane]?.close();
+    this.draining[lane] = old;
+    try { old.sendRealtimeInput({ audioStreamEnd: true }); } catch { /* already closing */ }
+    const timer = setTimeout(() => {
+      this.drainTimers.delete(timer);
+      if (this.draining[lane] === old) delete this.draining[lane];
+      old.close();
+    }, DRAIN_MS);
+    this.drainTimers.add(timer);
   }
 
   // Swaps a lane that stopped answering for a fresh session (a waiting replacement if there is one).
@@ -422,14 +446,17 @@ export class Translator {
 
   private onMessage(lane: Lane, session: Session, m: LiveServerMessage) {
     if (m.goAway) session.close(); // server is about to end it; reconnect (or replace) now
-    if (this.sessions[lane] !== session) return;
+    // A replaced session still finishing its last words counts as the lane, but its words say
+    // nothing about whether the new session is working.
+    const current = this.sessions[lane] === session;
+    if (!current && this.draining[lane] !== session) return;
     if (DEBUG) console.log(`[${lane}]`, JSON.stringify({ ...m, serverContent: { ...m.serverContent, modelTurn: undefined } }));
     const c = m.serverContent;
     const heard = c?.inputTranscription?.text, said = c?.outputTranscription?.text;
-    if (heard || said) { this.unanswered[lane] = 0; this.stallLimit[lane] = STALL_VOICE_MS; }
+    if (current && (heard || said)) { this.unanswered[lane] = 0; this.stallLimit[lane] = STALL_VOICE_MS; }
     if (heard) {
       this.hooks.onEvent({ type: 'input', lane, text: heard });
-      this.checkTrack(lane, heard);
+      if (current) this.checkTrack(lane, heard);
     }
     if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
     if (c?.turnComplete) this.endLine(lane);
@@ -496,6 +523,7 @@ export class Translator {
 
   private async onClose(lane: Lane, session: Session, e: CloseEvent) {
     if (this.fresh[lane] === session) delete this.fresh[lane]; // a replacement died while waiting
+    if (this.draining[lane] === session) delete this.draining[lane];
     if (this.stopped || this.sessions[lane] !== session) return;
     const run = this.run;
     delete this.sessions[lane];
