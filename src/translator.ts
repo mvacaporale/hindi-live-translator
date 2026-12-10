@@ -42,6 +42,7 @@ const VOICE_OVER_FLOOR = 2.5;
 export const ROTATE_MS = 3 * 60_000;
 const ROTATE_CHECK_MS = 5000;
 const ROTATE_RETRY_MS = 30_000;
+const FRESH_MS = 15_000;
 // Live Translate sometimes goes quiet while the session stays open: no error, no close, just no
 // more words back (Google Translate's live mode shows the same thing, often within a minute). So
 // each lane is watched: once the mic has heard STALL_VOICE_MS of voice and that lane has sent back
@@ -157,7 +158,10 @@ export class Translator {
 
   // Stop sending audio while the panel speaks; Gemini still finishes what it already heard.
   // Swaps both sessions for fresh ones now (at the next pause) instead of waiting for ROTATE_MS.
+  // Sessions under FRESH_MS old are already fresh (New chat right after Start), so they are kept:
+  // swapping them would only risk cutting into the first sentence.
   freshStart() {
+    if (this.rotateAt - ROTATE_MS > Date.now() - FRESH_MS) return;
     this.rotateAt = 0;
     void this.rotate();
   }

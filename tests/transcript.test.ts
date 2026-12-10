@@ -270,4 +270,19 @@ describe('typed lines', () => {
     expect(offTrack('आज हम नदी और पहाड़ की कहानी पढ़ेंगे, फिर सब बताएंगे कि उन्हें क्या पसंद आया।')).toBeNull();
     expect(offTrack('Thế thì')).toBeNull(); // too little to judge
   });
+
+  // Log 2026-12-10: the class's Hindi written in Gujarati letters. Judged by script alone it looked
+  // like "not Hindi", so the into-English lane's real translation was dropped as an echo of English.
+  it('treats Hindi heard in Gujarati letters as Hindi', () => {
+    const guj = 'આ કન્વર્ઝેશન ક્યાં પહોંચશે તમને અત્યારે લાગી રહ્યું છે કે કંઈ નથી થવાનું.';
+    let s = run([
+      { type: 'input', lane: 'en', text: guj },
+      { type: 'input', lane: 'hi', text: guj },
+      { type: 'output', lane: 'hi', text: 'यह बातचीत कहाँ तक जाएगी, आपको अभी लग रहा है कि कुछ नहीं होने वाला।' },
+      { type: 'output', lane: 'en', text: "Where will this conversation go, you feel like nothing's going to happen." },
+    ]);
+    expect(liveEntry(s)).toMatchObject({ who: 's', tr: "Where will this conversation go, you feel like nothing's going to happen." });
+    s = reduce(reduce(s, { type: 'turn', lane: 'hi' }), { type: 'turn', lane: 'en' });
+    expect(s.entries).toEqual([expect.objectContaining({ who: 's' })]);
+  });
 });
