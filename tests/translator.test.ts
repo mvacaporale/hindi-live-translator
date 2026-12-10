@@ -14,6 +14,7 @@ interface FakeSession {
 const made: FakeSession[] = [];
 let failConnect = false;
 let hangConnect = false;
+let hangUntil: Promise<void> | null = null;
 
 vi.mock('@google/genai', async (original) => ({
   ...(await original<typeof import('@google/genai')>()),
@@ -21,6 +22,7 @@ vi.mock('@google/genai', async (original) => ({
     live = {
       connect: async ({ config, callbacks }: { config: { translationConfig: { targetLanguageCode: string } }; callbacks: FakeSession['callbacks'] }) => {
         if (hangConnect) await new Promise(() => {});
+        if (hangUntil) await hangUntil;
         if (failConnect) throw new Error('no network');
         const s: FakeSession = {
           lane: config.translationConfig.targetLanguageCode,
@@ -67,6 +69,7 @@ describe('Translator session refresh', () => {
     made.length = 0;
     failConnect = false;
     hangConnect = false;
+    hangUntil = null;
     vi.stubGlobal('location', { search: '' });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
     vi.stubGlobal('AudioContext', class {
@@ -177,6 +180,35 @@ describe('Translator session refresh', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(made).toHaveLength(2);
     expect(traces).not.toContain('refresh');
+  });
+
+  it('keeps sessions that a reconnect just opened when New chat is pressed (log 2026-12-10 11:23)', async () => {
+    const { t, traces } = await startTranslator();
+    await vi.advanceTimersByTimeAsync(60_000);
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(2000); // both lanes back
+    expect(open()).toHaveLength(2);
+    t.freshStart();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(made).toHaveLength(4);
+    expect(traces).not.toContain('refresh');
+    t.freshStart(true); // back from the app being off screen: swap them anyway
+    await vi.advanceTimersByTimeAsync(100);
+    expect(made).toHaveLength(6);
+    expect(traces).toContain('refresh');
+  });
+
+  it('logs a connect that arrives after it was given up on apart from real connects', async () => {
+    const { traces, OPEN_TIMEOUT_MS } = await startTranslator();
+    let release: () => void = () => {};
+    hangUntil = new Promise((r) => { release = () => r(); });
+    made.forEach(drop);
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS + 500);
+    hangUntil = null;
+    release();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(traces).toContain('connect_late');
+    expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
   });
 
   it('does not restart the into-Hindi lane for hearing the class in Gujarati letters', async () => {
