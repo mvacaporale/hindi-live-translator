@@ -77,7 +77,12 @@ rather than scrolling to the small text under it.
   `language_code: "hi"`). The mic stops sending audio while it speaks (not while the audio is
   still being fetched) so the panel doesn't translate its own voice. Audio streams from ElevenLabs (`/stream` endpoint) and starts playing
   as the first chunk arrives (MediaSource), and the next line's audio is requested while the current
-  one plays. Because the mic waits for the voice, a line whose audio doesn't arrive or stops
+  one plays. To start sooner after a line ends, the line's audio is already requested once it has
+  been quiet for 0.4 s (`EARLY_MS` in `src/translator.ts`, `Speaker.prefetch`); the line still ends
+  after the usual pause and nothing is said before then. If more words come, that audio is thrown
+  away and fetched again (a little extra ElevenLabs credit). While the voice is on, the panel calls
+  `GET /api/speak` every 4 minutes so the function is warm and already connected to ElevenLabs
+  (free: no key, no text). Because the mic waits for the voice, a line whose audio doesn't arrive or stops
   advancing for 8 s (`STALL_MS` in `src/speaker.ts`) is given up on: that line is skipped with a
   note in the status bar and listening carries on. After three failures in a row the voice turns
   itself off. Off by default; it never reads out lines from
@@ -167,7 +172,9 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt), `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
+  first sound, `readyMs` until the audio arrived, `early` if it was fetched before the line ended,
+  `queued` if it waited behind another line)
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":
   pick Translation / Misheard / Wrong speaker and optionally type what it should have said. The line
   shows ⚑ afterwards.

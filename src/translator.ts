@@ -13,6 +13,9 @@ interface TokenInfo { token: string; model: string }
 export interface TranslatorHooks {
   getToken(lane: Lane): Promise<TokenInfo>;
   onEvent(ev: TranscriptEvent): void;
+  // A line has been quiet for EARLY_MS (no new words, mic quiet) but isn't over yet. The panel uses
+  // it to fetch the line's speech early; it may still go on, so nothing is shown or said. Optional.
+  onPause?(lane: Lane): void;
   onStatus(s: Status, detail?: string): void;
   onLevel(rms: number): void;
   // Connection details for the usage log (connects, drops, refreshes). Optional.
@@ -28,6 +31,8 @@ const LANES: Lane[] = ['hi', 'en'];
 // noisy room can't hold a line open forever).
 export const SILENCE_MS = 1100;
 export const HOLD_MS = 4000;
+// After this much quiet the line is probably done, so its speech is fetched ahead of the line end.
+export const EARLY_MS = 400;
 // A 100 ms block counts as voice when it is clearly louder than the room's background noise.
 const VOICE_MIN_RMS = 0.01;
 const VOICE_OVER_FLOOR = 2.5;
@@ -94,6 +99,7 @@ export class Translator {
   private held = false; // not listening while the panel speaks, without changing the status
   private failures: number[] = [];
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
+  private early: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
   private lastWords: Partial<Record<Lane, number>> = {}; // when each lane last sent words
   private lastVoice = 0; // when the mic last heard a voice
   private noiseFloor = VOICE_MIN_RMS;
@@ -164,8 +170,9 @@ export class Translator {
 
   stop() {
     this.stopped = true;
-    for (const t of Object.values(this.silence)) clearTimeout(t);
+    for (const t of [...Object.values(this.silence), ...Object.values(this.early)]) clearTimeout(t);
     this.silence = {};
+    this.early = {};
     clearInterval(this.rotateTimer);
     for (const s of [...Object.values(this.sessions), ...Object.values(this.fresh)]) s?.close();
     this.sessions = {};
@@ -322,7 +329,20 @@ export class Translator {
     else if (heard || said) {
       this.lastWords[lane] = Date.now();
       this.waitForPause(lane, SILENCE_MS);
+      this.waitForEarlyPause(lane, EARLY_MS);
     }
+  }
+
+  // Calls onPause once the line has had EARLY_MS without words or voice, if it is still open.
+  private waitForEarlyPause(lane: Lane, ms: number) {
+    clearTimeout(this.early[lane]);
+    this.early[lane] = setTimeout(() => {
+      delete this.early[lane];
+      if (!this.silence[lane]) return; // already ended
+      const voiceLeft = this.lastVoice + EARLY_MS - Date.now();
+      if (voiceLeft > 0) this.waitForEarlyPause(lane, voiceLeft);
+      else this.hooks.onPause?.(lane);
+    }, ms);
   }
 
   // Ends the line once nobody has spoken for SILENCE_MS, checked against the mic as well as the words.
@@ -340,6 +360,8 @@ export class Translator {
   private endLine(lane: Lane) {
     clearTimeout(this.silence[lane]);
     delete this.silence[lane];
+    clearTimeout(this.early[lane]);
+    delete this.early[lane];
     this.hooks.onEvent({ type: 'turn', lane });
     void this.rotate();
   }

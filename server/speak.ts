@@ -33,6 +33,13 @@ export type SpeakResult =
   | { status: 200; audio: ReadableStream<Uint8Array> } // streamed as ElevenLabs makes it
   | { status: number; error: string };
 
+// GET /api/speak: the panel calls this every few minutes while the voice is on, so the function
+// is already running (no cold start) and holds an open connection to ElevenLabs when a line comes.
+// It sends no key and no text, so it costs nothing.
+export async function warmSpeech(fetchImpl: typeof fetch = fetch): Promise<void> {
+  await fetchImpl('https://api.elevenlabs.io/v1/models', { method: 'HEAD', signal: AbortSignal.timeout(2000) }).catch(() => {});
+}
+
 export async function handleSpeakRequest(
   passcode: string | null,
   text: unknown,

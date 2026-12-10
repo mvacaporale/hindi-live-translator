@@ -44,7 +44,8 @@ const open = () => made.filter((s) => !s.closed);
 const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
 
 async function startTranslator() {
-  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
+  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS } = await import('../src/translator');
+  const pauses: string[] = [];
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
   const traces: string[] = [];
@@ -52,11 +53,12 @@ async function startTranslator() {
     onTrace: (k) => traces.push(k),
     getToken: async () => ({ token: 't', model: 'm' }),
     onEvent: (e) => events.push(e),
+    onPause: (lane) => pauses.push(lane),
     onStatus: (s) => status.push(s),
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, ROTATE_MS, SILENCE_MS, HOLD_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
+  return { t, events, status, traces, pauses, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -139,6 +141,24 @@ describe('Translator session refresh', () => {
     for (let i = 0; i < SILENCE_MS / 100 + 2; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
     expect(events.filter((e) => e.type === 'turn')).toHaveLength(2); // a real pause ends it on time
     micRms = 0.1;
+  });
+
+  it('signals a short pause before the line ends, so speech can be fetched early', async () => {
+    const { events, pauses, EARLY_MS, SILENCE_MS } = await startTranslator();
+    const hi = made.find((s) => s.lane === 'hi')!;
+    micRms = 0.005;
+    for (let i = 0; i < 10; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    says(hi, 'शब्द');
+    micRms = 0.1; // still talking: no early pause yet
+    for (let i = 0; i < 8; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(pauses).toEqual([]);
+    micRms = 0.005;
+    for (let i = 0; i < EARLY_MS / 100 + 1; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(pauses).toEqual(['hi']);
+    expect(events.filter((e) => e.type === 'turn')).toHaveLength(0); // the line is still open
+    for (let i = 0; i < SILENCE_MS / 100 + 1; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect(events.filter((e) => e.type === 'turn')).toHaveLength(1);
+    expect(pauses).toEqual(['hi']); // once per pause, none after the line ended
   });
 
   it('swaps in fresh sessions straight away for a new chat', async () => {
