@@ -335,10 +335,18 @@ const translator = new Translator({
 
 // The app going off screen and the network going away explain slow reconnects in the usage log.
 // Coming back (or back online) retries a dropped connection at once instead of after a wait.
+// Android freezes an app that is off screen (switching to another app to paste a log is enough),
+// so after more than a few seconds away the sessions may look open but no longer work: they are
+// swapped for fresh ones as soon as nobody is mid-sentence.
+const AWAY_MS = 3000;
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (!translator.isRunning) return;
-  log(document.hidden ? 'hidden' : 'visible');
-  if (!document.hidden) translator.retryNow();
+  if (document.hidden) { hiddenAt = Date.now(); log('hidden'); return; }
+  const away = hiddenAt ? Date.now() - hiddenAt : 0;
+  log('visible', { awayMs: away });
+  translator.retryNow();
+  if (away > AWAY_MS) translator.freshStart(true);
 });
 window.addEventListener('offline', () => { if (translator.isRunning) log('offline'); });
 window.addEventListener('online', () => { if (translator.isRunning) { log('online'); translator.retryNow(); } });

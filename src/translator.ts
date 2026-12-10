@@ -112,6 +112,7 @@ export class Translator {
   private noiseFloor = VOICE_MIN_RMS;
   private fresh: Partial<Record<Lane, Session>> = {}; // connected replacements waiting for a quiet moment
   private rotateAt = 0; // when the sessions are next due to be replaced
+  private openedAt: Record<Lane, number> = { hi: 0, en: 0 }; // when each lane's current session opened
   private rotating = false;
   private rotateTimer?: ReturnType<typeof setInterval>;
   private unanswered: Record<Lane, number> = { hi: 0, en: 0 }; // ms of voice since the lane last sent words
@@ -160,8 +161,9 @@ export class Translator {
   // Swaps both sessions for fresh ones now (at the next pause) instead of waiting for ROTATE_MS.
   // Sessions under FRESH_MS old are already fresh (New chat right after Start), so they are kept:
   // swapping them would only risk cutting into the first sentence.
-  freshStart() {
-    if (this.rotateAt - ROTATE_MS > Date.now() - FRESH_MS) return;
+  // `force` swaps them anyway: after the app was off screen they may be open but no longer working.
+  freshStart(force = false) {
+    if (!force && LANES.every((l) => this.sessions[l] && Date.now() - this.openedAt[l] < FRESH_MS)) return;
     this.rotateAt = 0;
     void this.rotate();
   }
@@ -233,7 +235,7 @@ export class Translator {
       try {
         const s = await this.open(lane);
         if (this.stopped) s.close();
-        else this.sessions[lane] = s;
+        else { this.sessions[lane] = s; this.openedAt[lane] = Date.now(); }
         return;
       } catch (e) {
         if (this.stopped) return;
@@ -289,14 +291,19 @@ export class Translator {
       this.wake.add(onWake);
       const settle = () => { clearTimeout(timer); this.wake.delete(onWake); };
       this.openNow(lane, step).then(
-        (s) => { settle(); if (late) s.close(); else done(s); },
+        (s) => {
+          settle();
+          // A late one was already given up on and is closed unused; logged apart so it isn't
+          // mistaken for a connect that took that long and was used.
+          this.trace(late ? 'connect_late' : 'connect', { lane, ms: Date.now() - t0 });
+          if (late) s.close(); else done(s);
+        },
         (e) => { settle(); if (!late) fail(e); },
       );
     });
   }
 
   private async openNow(lane: Lane, step: { at: string }): Promise<Session> {
-    const t0 = Date.now();
     const { token, model } = await this.hooks.getToken(lane);
     step.at = 'session';
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
@@ -310,7 +317,6 @@ export class Translator {
         onclose: (e: CloseEvent) => session && this.onClose(lane, session, e),
       },
     });
-    this.trace('connect', { lane, ms: Date.now() - t0 });
     return session;
   }
 
@@ -338,6 +344,7 @@ export class Translator {
     for (const l of LANES) {
       const old = this.sessions[l];
       this.sessions[l] = this.fresh[l];
+      this.openedAt[l] = Date.now();
       delete this.fresh[l];
       this.unanswered[l] = 0;
       old?.close();
@@ -356,6 +363,7 @@ export class Translator {
       const old = this.sessions[lane];
       if (this.stopped || !old) { s.close(); return; } // stopped, or it dropped and is reconnecting
       this.sessions[lane] = s;
+      this.openedAt[lane] = Date.now();
       old.close();
       this.endLine(lane);
       this.recent[lane] = '';
