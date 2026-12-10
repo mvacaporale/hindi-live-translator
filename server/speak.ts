@@ -2,7 +2,7 @@
 // stays on the server and the passcode keeps strangers from spending it.
 import type { TokenEnv } from './token.js';
 
-export interface SpeakEnv extends TokenEnv {
+interface SpeakEnv extends TokenEnv {
   ELEVENLABS_API_KEY?: string;
   ELEVENLABS_VOICE_ID?: string;
   ELEVENLABS_MODEL?: string;
@@ -26,10 +26,10 @@ export const VOICE_STYLES = {
   satyam: { voice: 'm7eAJqWZ5ELoA8qyQxVw', settings: { stability: 0.7, similarity_boost: 0.85, style: 0, use_speaker_boost: true, speed: 0.95 } },
   clear: { voice: '', settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 } },
 } as const;
-export type VoiceStyle = keyof typeof VOICE_STYLES;
+type VoiceStyle = keyof typeof VOICE_STYLES;
 const isVoiceStyle = (v: unknown): v is VoiceStyle => typeof v === 'string' && v in VOICE_STYLES;
 
-export type SpeakResult =
+type SpeakResult =
   | { status: 200; audio: ReadableStream<Uint8Array> } // streamed as ElevenLabs makes it
   | { status: number; error: string };
 

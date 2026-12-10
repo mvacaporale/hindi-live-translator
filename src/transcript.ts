@@ -11,7 +11,7 @@ import type { Lane } from '../server/liveConfig';
 import { romanize } from './romanize';
 
 export type { Lane };
-export type Who = 't' | 's'; // an English line (shown in Hindi) or a Hindi line (shown in English); the panel labels lines by language, not by who spoke
+type Who = 't' | 's'; // an English line (shown in Hindi) or a Hindi line (shown in English); the panel labels lines by language, not by who spoke
 
 export interface Entry {
   id: number;
@@ -37,7 +37,7 @@ interface LaneState {
   claimed: boolean; // the other lane finished a line from these words
 }
 
-export interface TranscriptState {
+interface TranscriptState {
   entries: Entry[];
   lanes: Record<Lane, LaneState>;
   nextId: number;
@@ -45,7 +45,7 @@ export interface TranscriptState {
 
 const MAX_ENTRIES = 30;
 // Long enough that one person's turn usually stays one line (shorter cut people off mid-thought).
-export const SPLIT_CHARS = 280;
+const SPLIT_CHARS = 280;
 
 const LANES: Lane[] = ['hi', 'en'];
 const emptyLane = (): LaneState => ({ input: '', output: '', heard: '', peer: '', claimed: false });
@@ -111,7 +111,7 @@ function hindiShare(s: string): number {
 
 // Latin letters with accents (Vietnamese "Thế thì vậy", Spanish "más"): English hardly uses them,
 // so text full of them is another language, never you speaking English.
-export function foreignLatin(s: string): boolean {
+function foreignLatin(s: string): boolean {
   const latin = (s.match(/\p{Script=Latin}/gu) || []).length;
   const accented = (s.match(/[\u00C0-\u024F\u1E00-\u1EFF]/g) || []).length;
   return latin >= 8 && accented / latin >= 0.08;

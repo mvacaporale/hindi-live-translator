@@ -10,7 +10,7 @@
 // whole panel. So every wait here has a way out: audio that doesn't arrive or stops advancing for
 // STALL_MS is given up on and reported through onError.
 
-export interface SpeakerHooks {
+interface SpeakerHooks {
   fetchAudio(text: string): Promise<Response>;
   onSpeaking(on: boolean): void;
   onError(msg: string): void;
