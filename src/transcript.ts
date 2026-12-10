@@ -89,20 +89,24 @@ export function unloop(s: string): string {
   return out.join('');
 }
 
-// Which language the words are in, judged by script: mostly Devanagari letters means Hindi.
+// Indian scripts (Devanagari through Sinhala). The recognizer sometimes writes the class's Hindi in
+// Gujarati letters ("સમય ત્યાં જઈ રહ્યા છે"); only Hindi and English are spoken, so any of these is Hindi.
+const INDIC = /[\u0900-\u0DFF]/g;
+
+// Which language the words are in, judged by script: mostly Indian-script letters means Hindi.
 // Any other script counts as "not Hindi": the recognizer sometimes hears short English replies as
 // Japanese or another language, and those must not become a "Class" line.
 function scriptLang(s: string): Lane | null {
-  const hi = (s.match(/[\u0900-\u097F]/g) || []).length;
+  const hi = (s.match(INDIC) || []).length;
   const otherLetters = (s.match(/\p{L}/gu) || []).length - hi;
   if (!hi && !otherLetters) return null;
   return hi >= otherLetters ? 'hi' : 'en';
 }
 
-// How much of the text is Devanagari, 0..1.
+// How much of the text is in an Indian script, 0..1.
 function hindiShare(s: string): number {
   const letters = (s.match(/\p{L}/gu) || []).length;
-  return letters ? (s.match(/[\u0900-\u097F]/g) || []).length / letters : 0;
+  return letters ? (s.match(INDIC) || []).length / letters : 0;
 }
 
 // Latin letters with accents (Vietnamese "Thế thì vậy", Spanish "más"): English hardly uses them,
@@ -230,7 +234,7 @@ export function liveEntry(state: TranscriptState): Entry | null {
     .map((l) => tidy(state.lanes[l].input))
     .sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  const theirs = /[\u0900-\u097F]/.test(longest) || !mostlyLatin(longest) || foreignLatin(longest);
+  const theirs = /[\u0900-\u0DFF]/.test(longest) || !mostlyLatin(longest) || foreignLatin(longest);
   return { id: -1, who: theirs ? 's' : 't', src: unloop(longest), tr: '', live: true };
 }
 

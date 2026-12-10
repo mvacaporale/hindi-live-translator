@@ -163,11 +163,29 @@ describe('Translator session refresh', () => {
 
   it('swaps in fresh sessions straight away for a new chat', async () => {
     const { t } = await startTranslator();
+    await vi.advanceTimersByTimeAsync(20_000);
     const first = [...made];
     t.freshStart();
     await vi.advanceTimersByTimeAsync(100);
     expect(first.every((s) => s.closed)).toBe(true);
     expect(open().map((s) => s.lane).sort()).toEqual(['en', 'hi']);
+  });
+
+  it('keeps sessions that just opened when New chat is pressed right after Start (log 2026-12-10)', async () => {
+    const { t, traces } = await startTranslator();
+    t.freshStart();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(made).toHaveLength(2);
+    expect(traces).not.toContain('refresh');
+  });
+
+  it('does not restart the into-Hindi lane for hearing the class in Gujarati letters', async () => {
+    const { traces } = await startTranslator();
+    const hi = made.find((s) => s.lane === 'hi')!;
+    hears(hi, ' તો અબ આપ સમય ત્યાં જઈ રહ્યા છે અત્યારે અત્યારે આપણે કોઈ કોન્વર્ઝેશન પહેલા જેટલા લાગી રહ્યા છે');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(traces).not.toContain('offtrack');
+    expect(hi.closed).toBe(false);
   });
 
   it('ignores anything a replaced session still sends', async () => {

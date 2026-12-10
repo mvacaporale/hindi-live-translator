@@ -33,7 +33,7 @@ rather than scrolling to the small text under it.
   nor plain English (accented Latin such as Vietnamese, or another script), or a handful of words
   over and over, that lane is swapped for a fresh session (`offTrack` in `src/transcript.ts`,
   logged as `offtrack`). Not more than once per 20 s (`OFFTRACK_WAIT_MS`), doubling to 2 min while
-  fresh sessions get it wrong too. Captions show a repeated run of sentences at most twice
+  fresh sessions get it wrong too. Indian scripts are never "the wrong language". Captions show a repeated run of sentences at most twice
   (`unloop`).
 - The browser never sees the API key. `POST /api/token` (headers `x-passcode`, and `x-lane`: `hi` or
   `en`) mints a single-use ephemeral token per session (`server/token.ts`). Each token locks that
@@ -79,7 +79,9 @@ rather than scrolling to the small text under it.
   When the lanes disagree like that, the line goes to the class. A "You" line also needs the
   into-Hindi lane to have heard mostly Latin letters without accents: Hindi heard as Japanese is
   dropped, and Hindi heard as Vietnamese or Spanish becomes a Hindi line (into-English lane's
-  translation), since his English is heard as English.
+  translation), since his English is heard as English. Hindi written in another Indian script
+  (Gujarati letters, seen 2026-12-10) counts as Hindi too; before, the into-English lane's real
+  translation of it was dropped and the panel showed nothing.
 - **Updates.** Settings → **Reload app** reloads the app (and the Mac app) to pick up a new
   deploy. The app checks for a new version every 5 minutes and when its window gets focus; when one
   is out, the gear gets a red dot and the button reads "Update ready: reload".
