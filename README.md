@@ -61,7 +61,9 @@ rather than scrolling to the small text under it.
   sessions every 3 minutes (`ROTATE_MS` in `src/translator.ts`): the replacements are connected
   first and the swap waits for a pause between lines, so nothing is missed and the status never
   leaves "Listening". If new sessions can't be opened, the current ones carry on and it tries
-  again 30 s later.
+  again 30 s later. A replaced session isn't closed at once: it gets no more audio, but its last words
+  (Live Translate can send them a few seconds after the pause) still count for 3 s (`DRAIN_MS`).
+  A lane that reconnected after the refresh was asked for is already fresh and is kept.
 - **A lane that goes quiet is restarted.** Live Translate sometimes stops sending anything while
   its session stays open (no error, no close; Google Translate's live mode does the same, often
   within a minute). Both lanes always send back what they heard, so once the mic has heard 6 s of
