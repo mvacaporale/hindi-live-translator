@@ -155,6 +155,17 @@ describe('Speaker', () => {
     expect(log).toEqual(['speaking', 'quiet']);
   });
 
+  it('stop() lets go of the mic at once while the next line is still being fetched', async () => {
+    let n = 0;
+    const { speaker, log } = setup(() => (n++ === 0 ? Promise.resolve(audioResponse(8)) : new Promise<Response>(() => {})));
+    speaker.say('एक');
+    speaker.say('दो'); // never answers
+    await vi.advanceTimersByTimeAsync(200);
+    expect(log).toEqual(['speaking']); // still held from the first line, waiting for the second
+    speaker.stop(); // voice switched off
+    expect(log).toEqual(['speaking', 'quiet']);
+  });
+
   it('uses audio fetched before the line ended when the line comes out the same', async () => {
     const asked: string[] = [];
     const { speaker, log, timings } = setup(async (text) => { asked.push(text); return audioResponse(8); });

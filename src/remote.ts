@@ -3,6 +3,7 @@
 // long-polls for that state and sends commands. Both keep going through network blips (class
 // Wi-Fi is flaky) with a growing pause between failed attempts, and stop only when told to.
 import type { Command, HostState } from '../server/remoteCode';
+import { refused } from './http';
 export type { Command, HostState };
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -86,7 +87,7 @@ export class RemoteHost {
         if (run !== this.run) return;
         if (!r.ok) {
           this.o.onError?.(body.error || `Remote failed (${r.status})`);
-          if (r.status === 401 || r.status === 503 || r.status === 500) { this.stop(); return; }
+          if (refused(r.status, body, [401, 503, 500])) { this.stop(); return; }
           throw new Error(body.error);
         }
         fails = 0;
@@ -150,7 +151,7 @@ export class RemoteClient {
         const body = await r.json().catch(() => ({}));
         if (run !== this.run) return;
         if (!r.ok) {
-          const fatal = r.status === 401 || r.status === 400 || r.status === 503 || r.status === 500;
+          const fatal = refused(r.status, body, [401, 400, 503, 500]);
           this.o.onError(body.error || `Remote failed (${r.status})`, fatal);
           if (fatal) { this.leave(); return; }
           throw new Error(body.error);
