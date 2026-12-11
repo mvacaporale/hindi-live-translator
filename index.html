@@ -136,6 +136,8 @@
       <div class="group">
         <div class="row"><span>Mic</span><div class="seg" data-key="mic">
           <button type="button" data-v="auto">Always listening</button><button type="button" data-v="ptt">Push to talk</button></div></div>
+        <div class="row"><span>Translator</span><div class="seg" data-key="model">
+          <button type="button" data-v="fast">Gemini 4 (faster)</button><button type="button" data-v="previous">Gemini 3.5</button></div></div>
         <label class="row">Microphone<select id="device"><option value="">Default mic</option></select></label>
       </div>
 
@@ -144,7 +146,10 @@
         <label class="chk"><span>Speak Hindi aloud<small>The mic pauses while it speaks</small></span><input type="checkbox" id="speak"></label>
         <div class="voiceopts">
           <div class="row"><span>Voice</span><div class="seg" data-key="voiceStyle">
-            <button type="button" data-v="soft">Soft</button><button type="button" data-v="warm">Warm</button><button type="button" data-v="clear">Clear</button><button type="button" data-v="custom">Custom</button><button type="button" data-v="satyam">Satyam</button></div></div>
+            <button type="button" data-v="soft">Soft</button><button type="button" data-v="warm">Warm</button><button type="button" data-v="clear">Clear</button><button type="button" data-v="custom">Custom</button><button type="button" data-v="satyam">Satyam</button><button type="button" data-v="gemini">Gemini</button></div></div>
+          <div class="row geminiopts"><span>Gemini voice</span><div class="seg" data-key="geminiTiming">
+            <button type="button" data-v="line">After each line</button><button type="button" data-v="live">While I talk</button></div></div>
+          <small class="usageinfo geminiopts">Gemini speaks the live translation itself, so nothing waits on a second service. “While I talk” starts mid-sentence, like an interpreter (experimental: try it with headphones or a quiet speaker first). Typed lines use Soft.</small>
           <div class="row"><span>Volume</span><div class="volrow"><input type="range" id="volume" min="0.2" max="1" step="0.05" aria-label="Voice volume"><button type="button" id="testVoice">Test voice</button></div></div>
         </div>
       </div>

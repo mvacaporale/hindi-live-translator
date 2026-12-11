@@ -107,6 +107,7 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .chk input:checked::after{left:21px}
 .voiceopts{display:flex;flex-direction:column;gap:14px}
 .app:not(.speak-on) .voiceopts{display:none}
+.app:not(.gemini-voice) .geminiopts{display:none}
 .volrow{display:flex;gap:10px;align-items:center}
 .volrow input{flex:1;accent-color:var(--t)}
 .volrow button{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}

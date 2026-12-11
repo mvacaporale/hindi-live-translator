@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use('/api/token', async (req, res) => {
             const pass = req.headers['x-passcode'];
             const lane = req.headers['x-lane'];
-            const r = await handleTokenRequest(typeof pass === 'string' ? pass : null, typeof lane === 'string' ? lane : null, env);
+            const model = req.headers['x-model'];
+            const r = await handleTokenRequest(typeof pass === 'string' ? pass : null, typeof lane === 'string' ? lane : null, env, undefined, typeof model === 'string' ? model : null);
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));

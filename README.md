@@ -8,13 +8,16 @@ rather than scrolling to the small text under it.
 
 ## How it works
 
-- **Gemini 3.5 Live Translate** (`gemini-3.5-live-translate-preview`) does speech recognition and
-  translation in one streaming session.
+- **Gemini 4 Live Translate** (`gemini-4-live-translate`, Google's drop-in successor to
+  `gemini-3.5-live-translate-preview`: about twice as quick to start translating, better at
+  ignoring its own voice) does speech recognition and translation in one streaming session.
+  Settings → Listening → **Translator** switches back to Gemini 3.5; if Gemini refuses a Gemini 4
+  token, `/api/token` falls back to 3.5 by itself and the usage log gets a `model_fallback` event.
 - Each Live Translate session has one target language, so the panel runs **two sessions on the same
   mic audio**: one into Hindi, one into English, with `echoTargetLanguage` off. When you speak
   English, only the Hindi session answers; when a kid speaks Hindi, only the English session
-  answers. That is how the panel knows who spoke (`src/transcript.ts`). The spoken audio the model
-  returns is ignored; only the transcripts are used.
+  answers. That is how the panel knows who spoke (`src/transcript.ts`). Captions use the transcripts; the
+  Hindi session's spoken audio is the **Gemini** voice (below).
 - Live Translate streams without reliable turn ends, so a caption line ends after a 1.1 s pause
   (`SILENCE_MS` in `src/translator.ts`) or at a sentence end once a translation passes 280
   characters (`SPLIT_CHARS` in `src/transcript.ts`). The pause is checked against the mic level
@@ -113,6 +116,14 @@ rather than scrolling to the small text under it.
   faster), **Custom** (the cloned voice `iqMokyb1H60iIJ0NoSfi`, an ElevenLabs Instant Voice Clone), **Satyam** (a friend's voice, `m7eAJqWZ5ELoA8qyQxVw`) and **Clear** (`ELEVENLABS_VOICE_ID` or the default voice, brighter, normal speed), plus a
   volume slider and a **Test voice** button. A preset voice your account can't use falls back to the
   default voice with the same gentle settings.
+  **Gemini** (`src/nativeVoice.ts`) plays the Hindi session's own audio instead: Live Translate
+  streams it with the transcript anyway, so there is no second request and nothing to wait for
+  (on Gemini 4 the voice mirrors the speaker's own). Its timing is a switch: **After each line**
+  (default) keeps a line's audio until the line ends as an English line and plays it at once, the
+  mic held as usual, and drops audio for lines the captions drop; **While I talk** (experimental)
+  plays it as it arrives, like an interpreter, and only the into-English session stops listening
+  meanwhile (`holdLane`), so it relies on the mic's echo cancellation to keep the voice out of your
+  captions. Typed lines and Test voice still use ElevenLabs (Soft).
 
 - **Type English, hear it in Hindi.** The box under the captions (toggle it with the keyboard
   button in the top bar) takes English you type; Enter or the arrow sends it to `POST /api/translate`
@@ -193,7 +204,7 @@ So accuracy and speed can be studied later, the panel keeps a usage log (`src/us
   winner (so echoes and speech that never got translated show up), with `firstSaidMs` (first heard
   words → first translated words) and `ms` (line length)
 - `line`: each finished caption as shown (`who` `t` = an English line, `s` = a Hindi line; `src`, `tr`)
-- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt; the message says whether the `token` or the `session` step hung), `retry_now`, `hidden`/`visible` (app off/on screen; `awayMs`), `connect_late` (a connect that answered after it was given up on; closed unused), `offline`/`online`, `offtrack` (a lane restarted for the wrong language or a loop; `why`, last heard words), `offtrack_failed`, `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `voice` (per spoken line: `soundMs` from the line ending to the
+- `status`, `connect` (lane, ms to connect), `drop` (close code/reason), `retry` (a failed connect attempt; the message says whether the `token` or the `session` step hung), `retry_now`, `hidden`/`visible` (app off/on screen; `awayMs`), `connect_late` (a connect that answered after it was given up on; closed unused), `offline`/`online`, `offtrack` (a lane restarted for the wrong language or a loop; `why`, last heard words), `offtrack_failed`, `refresh`, `refresh_failed`, `stall` (a lane restarted for going quiet; lane, ms of voice), `stall_failed`, `voice_error`, `model_fallback` (Gemini 4 refused, using 3.5), `voice` with `engine: 'gemini'` (Gemini voice: `mode`, `audioMs`, `lagMs` from the line's first words to its sound), `voice` (per ElevenLabs line: `soundMs` from the line ending to the
   first sound, `readyMs` until the audio arrived, `early` if it was fetched before the line ended,
   `queued` if it waited behind another line)
 - `flag`: a line you marked wrong. **Tap any finished caption** to open "Mark this line as wrong":

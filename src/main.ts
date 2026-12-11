@@ -1,8 +1,9 @@
 import './styles.css';
 import { startDemo } from './demo';
 import { romanize } from './romanize';
-import { initialState, liveEntry, reduce, visibleEntries, type Entry, type TranscriptEvent } from './transcript';
+import { initialState, liveEntry, reduce, visibleEntries, type Entry, type Lane, type TranscriptEvent } from './transcript';
 import { Speaker } from './speaker';
+import { NativeVoice, type NativeMode } from './nativeVoice';
 import { Translator, type Status } from './translator';
 import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
 import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
@@ -19,7 +20,10 @@ interface Settings {
   mic: 'auto' | 'ptt';
   rom: boolean;
   speak: boolean; // read Hindi translations aloud (ElevenLabs)
-  voiceStyle: 'soft' | 'warm' | 'clear' | 'custom' | 'satyam'; // presets in server/speak.ts
+  // ElevenLabs presets in server/speak.ts, or 'gemini': Live Translate's own Hindi audio (src/nativeVoice.ts)
+  voiceStyle: 'soft' | 'warm' | 'clear' | 'custom' | 'satyam' | 'gemini';
+  geminiTiming: NativeMode; // the Gemini voice speaks after each line, or while you talk
+  model: 'fast' | 'previous'; // Gemini 4 Live Translate, or the 3.5 preview used before (server/liveConfig.ts)
   volume: number;
   orig: boolean;
   device: string;
@@ -32,7 +36,7 @@ interface Settings {
   splitBelow: number; // captions' share of the height below the slides (0 = default)
   remote: boolean; // let a phone control this laptop (phone remote, src/remote.ts)
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', geminiTiming: 'line', model: 'fast', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -85,6 +89,9 @@ function applySettings() {
   else usage.setEnabled(settings.log);
   $<HTMLInputElement>('volume').value = String(settings.volume);
   speaker.volume = settings.volume;
+  nativeVoice.volume = settings.volume;
+  nativeVoice.mode = settings.geminiTiming;
+  app.classList.toggle('gemini-voice', settings.voiceStyle === 'gemini');
   $<HTMLInputElement>('remoteOn').checked = settings.remote;
   app.classList.toggle('remote-host', settings.remote);
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
@@ -126,6 +133,9 @@ function emit(ev: TranscriptEvent) {
   else logLines();
   if (ev.type === 'clear' || state.entries[state.entries.length - 1]?.id !== lastBefore) publishRemote();
   speakNew();
+  // The Hindi lane's line ended: audio the captions didn't turn into a spoken line is dropped.
+  if ((ev.type === 'turn' && ev.lane === 'hi') || ev.type === 'clear') { nativeVoice.cut(); lineStart = 0; }
+  else if ((ev.type === 'input' || ev.type === 'output') && ev.lane === 'hi' && !lineStart) lineStart = Date.now();
   if (!frame) frame = requestAnimationFrame(render);
 }
 
@@ -226,7 +236,7 @@ const speaker = new Speaker({
 });
 // The line in progress has paused: fetch its speech now, so it can start as soon as the line ends.
 function prefetchSpeech() {
-  if (!settings.speak) return;
+  if (!settings.speak || settings.voiceStyle === 'gemini') return;
   const live = liveEntry(state);
   if (live?.who === 't' && live.tr) speaker.prefetch(live.tr);
 }
@@ -239,11 +249,37 @@ function warmSpeech() {
   fetch('/api/speak', { method: 'GET', cache: 'no-store' }).catch(() => {});
 }
 setInterval(warmSpeech, 30_000);
+
+// The Gemini voice: the Hindi lane's own audio, so nothing is fetched (src/nativeVoice.ts).
+const geminiVoice = () => settings.speak && settings.voiceStyle === 'gemini';
+let lineStart = 0; // when the Hindi lane's line in progress first sent words, for the timing log
+const nativeVoice = new NativeVoice({
+  onSpeaking(on) {
+    // After a line the whole mic is held, as for ElevenLabs; while you talk only the
+    // into-English lane stops listening, so it doesn't translate the Hindi voice back.
+    if (nativeVoice.mode === 'live') translator.holdLane('en', on);
+    else translator.hold(on);
+    app.classList.toggle('speaking', on);
+  },
+  onTiming: (t) => log('voice', { engine: 'gemini', ...t, lagMs: lineStart ? Date.now() - lineStart : null }),
+});
+function onSpeech(lane: Lane, data: string, mimeType: string) {
+  if (lane === 'hi' && geminiVoice()) nativeVoice.add(data, mimeType);
+}
+// Any change to the voice ends what the Gemini voice is doing, and lets go of the mic.
+function resetNativeVoice() {
+  nativeVoice.stop();
+  translator.hold(false);
+  translator.holdLane('en', false);
+}
 function speakNew() {
   const last = state.entries[state.entries.length - 1];
   if (!last || last.id <= spokenUpTo) return;
   for (const e of state.entries) {
-    if (e.id > spokenUpTo && e.who === 't' && !e.typed && settings.speak) speaker.say(e.tr);
+    if (e.id > spokenUpTo && e.who === 't' && !e.typed && settings.speak) {
+      if (settings.voiceStyle !== 'gemini') speaker.say(e.tr);
+      else nativeVoice.say(); // line mode: its audio has arrived already; live mode: spoken already
+    }
   }
   spokenUpTo = last.id;
 }
@@ -251,7 +287,8 @@ function setSpeak(on: boolean) {
   settings.speak = on;
   if (on) warmSpeech();
   spokenUpTo = state.entries[state.entries.length - 1]?.id ?? 0; // never read out the backlog
-  if (!on) speaker.stop();
+  if (!on) { speaker.stop(); resetNativeVoice(); }
+  else if (settings.voiceStyle === 'gemini') nativeVoice.ready(); // a tap: lets the audio play
   applySettings();
 }
 
@@ -317,7 +354,7 @@ function setStatus(s: Status, detail?: string) {
 // ---- translator ----
 const translator = new Translator({
   async getToken(lane) {
-    const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass(), 'x-lane': lane } });
+    const r = await fetch('/api/token', { method: 'POST', headers: { 'x-passcode': getPass(), 'x-lane': lane, 'x-model': settings.model } });
     const body = await r.json().catch(() => ({}));
     if (refused(r.status, body, [401])) setPass('');
     if (!r.ok) {
@@ -325,9 +362,11 @@ const translator = new Translator({
       const fatal = refused(r.status, body, [401, 400, 500]);
       throw Object.assign(new Error(body.error || `Token request failed (${r.status})`), { fatal });
     }
+    if (body.fellBack) log('model_fallback', { lane, model: body.model });
     return body;
   },
   onEvent: emit,
+  onSpeech,
   onPause: prefetchSpeech,
   onStatus: setStatus,
   onLevel: (rms) => { app.style.setProperty('--lvl', String(Math.min(1, rms * 4))); },
@@ -801,13 +840,24 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     if (!b) return;
     (settings as unknown as Record<string, string>)[seg.dataset.key!] = b.dataset.v!;
     applySettings();
-    if (seg.dataset.key === 'voiceStyle') speaker.stop();
+    if (seg.dataset.key === 'voiceStyle' || seg.dataset.key === 'geminiTiming') {
+      speaker.stop();
+      resetNativeVoice();
+      if (geminiVoice()) nativeVoice.ready();
+    }
+    // New sessions on the chosen model, at the next pause.
+    if (seg.dataset.key === 'model' && translator.isRunning) translator.freshStart(true);
     if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
   }));
 $<HTMLInputElement>('speak').addEventListener('change', (e) => setSpeak((e.target as HTMLInputElement).checked));
 $('voice').addEventListener('click', () => setSpeak(!settings.speak));
 $<HTMLInputElement>('volume').addEventListener('input', (e) => { settings.volume = Number((e.target as HTMLInputElement).value); applySettings(); });
-$('testVoice').addEventListener('click', () => { speaker.stop(); speaker.say('नमस्ते बच्चों, आज हम कुछ नया सीखेंगे।'); });
+$('testVoice').addEventListener('click', () => {
+  // The Gemini voice only exists while translating, so there is nothing to test ahead of time.
+  if (settings.voiceStyle === 'gemini') { alertInline('The Gemini voice is the live translation itself: say something in English to hear it.'); return; }
+  speaker.stop();
+  speaker.say('नमस्ते बच्चों, आज हम कुछ नया सीखेंगे।');
+});
 $<HTMLInputElement>('rom').addEventListener('change', (e) => { settings.rom = (e.target as HTMLInputElement).checked; applySettings(); });
 $<HTMLInputElement>('log').addEventListener('change', (e) => { settings.log = (e.target as HTMLInputElement).checked; applySettings(); showUsageInfo(); });
 $('usageDl').addEventListener('click', () => { void downloadUsage(); });
