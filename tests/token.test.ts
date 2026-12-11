@@ -19,12 +19,27 @@ describe('token endpoint', () => {
   it('returns a token for the right passcode', async () => {
     const create = vi.fn().mockResolvedValue('auth_tokens/abc');
     const r = await handleTokenRequest('chai', 'en', env, create);
-    expect(create).toHaveBeenCalledWith('key', 'en');
-    expect(r).toEqual({ status: 200, body: { token: 'auth_tokens/abc', model: 'gemini-3.5-live-translate-preview' } });
+    expect(create).toHaveBeenCalledWith('key', 'en', 'gemini-4-live-translate');
+    expect(r).toEqual({ status: 200, body: { token: 'auth_tokens/abc', model: 'gemini-4-live-translate' } });
+  });
+
+  it('uses the previous model when asked', async () => {
+    const create = vi.fn().mockResolvedValue('auth_tokens/abc');
+    const r = await handleTokenRequest('chai', 'hi', env, create, 'previous');
+    expect(create).toHaveBeenCalledWith('key', 'hi', 'gemini-3.5-live-translate-preview');
+    expect(r.body.model).toBe('gemini-3.5-live-translate-preview');
+  });
+
+  it('falls back to the previous model when Gemini 4 is refused', async () => {
+    const create = vi.fn().mockRejectedValueOnce(new Error('model not found')).mockResolvedValue('auth_tokens/old');
+    const r = await handleTokenRequest('chai', 'hi', env, create, 'fast');
+    expect(r).toEqual({ status: 200, body: { token: 'auth_tokens/old', model: 'gemini-3.5-live-translate-preview', fellBack: true } });
   });
 
   it('reports a Gemini failure as 502', async () => {
-    const r = await handleTokenRequest('chai', 'hi', env, vi.fn().mockRejectedValue(new Error('quota')));
+    const create = vi.fn().mockRejectedValue(new Error('quota'));
+    const r = await handleTokenRequest('chai', 'hi', env, create);
+    expect(create).toHaveBeenCalledTimes(2); // Gemini 4, then the previous model
     expect(r.status).toBe(502);
     expect(r.body.error).toContain('quota');
   });

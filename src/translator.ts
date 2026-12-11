@@ -18,6 +18,8 @@ interface TranslatorHooks {
   onPause?(lane: Lane): void;
   onStatus(s: Status, detail?: string): void;
   onLevel(rms: number): void;
+  // A piece of a lane's spoken translation (base64 PCM; mimeType carries the rate). Optional.
+  onSpeech?(lane: Lane, data: string, mimeType: string): void;
   // Connection details for the usage log (connects, drops, refreshes). Optional.
   onTrace?(kind: string, data: Record<string, unknown>): void;
 }
@@ -117,6 +119,7 @@ export class Translator {
   private paused = false;
   private spoke = new WeakSet<Session>(); // sessions sent audio since their last end of stream
   private held = false; // not listening while the panel speaks, without changing the status
+  private deaf: Partial<Record<Lane, boolean>> = {}; // one lane not listening (see holdLane)
   private failures: number[] = [];
   private silence: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
   private early: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
@@ -151,6 +154,7 @@ export class Translator {
     this.stopped = false;
     this.paused = false;
     this.held = false;
+    this.deaf = {};
     this.failures = [];
     this.wokeAt = 0;
     for (const l of LANES) {
@@ -217,6 +221,14 @@ export class Translator {
     if (on) this.endAudio();
   }
 
+  // Stops sending audio to one lane only. While the Gemini voice speaks Hindi over the room during
+  // an English line, the into-English lane would otherwise translate that voice back into English.
+  holdLane(lane: Lane, on: boolean) {
+    if (!!this.deaf[lane] === on) return;
+    this.deaf[lane] = on;
+    if (on) this.endAudio([this.sessions[lane]]);
+  }
+
   setPaused(p: boolean) {
     if (this.stopped || p === this.paused) return;
     this.paused = p;
@@ -257,8 +269,8 @@ export class Translator {
   // listening, and then the end of the audio stream. A session that has had no audio since its last
   // end gets nothing: push to talk paused straight after connecting, and an end sent before any
   // audio left those sessions answering nothing at all (Pixel 6 log, 2026-12-11).
-  private endAudio() {
-    for (const s of Object.values(this.sessions)) {
+  private endAudio(sessions = Object.values(this.sessions)) {
+    for (const s of sessions) {
       if (!s || !this.spoke.has(s)) continue;
       this.spoke.delete(s);
       for (let i = 0; i < TAIL_BLOCKS; i++) s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
@@ -274,7 +286,7 @@ export class Translator {
     if (rms > Math.max(VOICE_MIN_RMS, this.noiseFloor * VOICE_OVER_FLOOR)) {
       this.lastVoice = Date.now();
       for (const l of LANES) {
-        if (!this.sessions[l] || this.reviving[l]) continue;
+        if (!this.sessions[l] || this.reviving[l] || this.deaf[l]) continue;
         this.unanswered[l] += BLOCK_MS;
         if (this.unanswered[l] >= this.stallLimit[l]) {
           this.trace('stall', { lane: l, voiceMs: this.unanswered[l] });
@@ -283,8 +295,9 @@ export class Translator {
       }
     }
     const data = toBase64(pcm);
-    for (const s of Object.values(this.sessions)) {
-      if (!s) continue;
+    for (const l of LANES) {
+      const s = this.sessions[l];
+      if (!s || this.deaf[l]) continue;
       // Audio starting again (push to talk pressed): a little silence first, so the first word
       // isn't clipped while the session's voice detection catches up.
       if (!this.spoke.has(s)) {
@@ -481,6 +494,12 @@ export class Translator {
       if (current) this.checkTrack(lane, heard);
     }
     if (said) this.hooks.onEvent({ type: 'output', lane, text: said });
+    for (const part of c?.modelTurn?.parts ?? []) {
+      const a = part.inlineData;
+      if (a?.data && a.mimeType?.startsWith('audio/')) {
+        try { this.hooks.onSpeech?.(lane, a.data, a.mimeType); } catch { /* voice must never break captions */ }
+      }
+    }
     if (c?.turnComplete) this.endLine(lane);
     else if (heard || said) {
       this.lastWords[lane] = Date.now();
