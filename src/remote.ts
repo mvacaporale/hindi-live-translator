@@ -125,7 +125,8 @@ export class RemoteClient {
 
   leave() { this.run++; this.code = ''; }
 
-  async send(cmd: Command): Promise<boolean> {
+  // `quiet`: a background message (the listening phone checking in); failures aren't shown.
+  async send(cmd: Command, quiet = false): Promise<boolean> {
     if (!this.code) return false;
     try {
       const r = await this.o.fetch('/api/remote', {
@@ -135,9 +136,9 @@ export class RemoteClient {
       });
       if (r.ok) return true;
       const body = await r.json().catch(() => ({}));
-      this.o.onError(body.error || `Failed (${r.status})`, r.status === 401);
+      if (!quiet || r.status === 401) this.o.onError(body.error || `Failed (${r.status})`, r.status === 401);
     } catch {
-      this.o.onError('No connection. Try again.', false);
+      if (!quiet) this.o.onError('No connection. Try again.', false);
     }
     return false;
   }

@@ -27,6 +27,13 @@ describe('speak endpoint', () => {
     expect(body.voice_settings.speed).toBeLessThan(1);
   });
 
+  it('speaks English translations with language_code en', async () => {
+    const f = vi.fn().mockResolvedValue(new Response(audio, { status: 200 }));
+    await handleSpeakRequest('chai', 'Can people live on Jupiter?', env, f, 'soft', 'en');
+    await handleSpeakRequest('chai', 'हाँ', env, f, 'soft', 'fr');
+    expect(f.mock.calls.map((c) => JSON.parse(c[1].body).language_code)).toEqual(['en', 'hi']);
+  });
+
   it('"clear" uses the configured voice; unknown styles fall back to soft', async () => {
     const f = vi.fn().mockImplementation(() => Promise.resolve(new Response(audio, { status: 200 })));
     await handleSpeakRequest('chai', 'हाँ', { ...env, ELEVENLABS_VOICE_ID: 'v123' }, f, 'clear');

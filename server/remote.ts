@@ -8,7 +8,7 @@
 // answers 503, except on the Vite dev server, which keeps rooms in memory (one process).
 // Used by the Vercel function (api/remote.ts) and the Vite dev server.
 import { neon } from '@neondatabase/serverless';
-import { isCode, type Command, type HostState } from './remoteCode.js';
+import { isCode, isHear, type Command, type HostState, type SharedLine } from './remoteCode.js';
 export { isCode, newCode } from './remoteCode.js';
 
 interface RemoteEnv {
@@ -30,6 +30,7 @@ export interface RemoteDb {
 const WAIT_MS = 20_000;
 const POLL_MS = 350;
 const MAX_TYPE = 500;
+const MAX_LINES = 6;
 
 
 export function cleanCmd(c: unknown): Command | null {
@@ -37,7 +38,8 @@ export function cleanCmd(c: unknown): Command | null {
   const o = c as Record<string, unknown>;
   switch (o.do) {
     case 'next': case 'prev': return { do: o.do };
-    case 'listen': case 'voice': return typeof o.on === 'boolean' ? { do: o.do, on: o.on } : null;
+    case 'listen': case 'voice': case 'speaking': return typeof o.on === 'boolean' ? { do: o.do, on: o.on } : null;
+    case 'listener': return isHear(o.lane) || o.lane === null ? { do: 'listener', lane: o.lane } : null;
     case 'type': {
       const text = typeof o.text === 'string' ? o.text.trim().slice(0, MAX_TYPE) : '';
       return text ? { do: 'type', text } : null;
@@ -54,7 +56,18 @@ function cleanState(s: unknown): HostState | null {
   const line = l && typeof l === 'object'
     ? { who: String(l.who ?? '').slice(0, 4), src: String(l.src ?? '').slice(0, 600), tr: String(l.tr ?? '').slice(0, 600) }
     : null;
-  return { status: o.status, speak: !!o.speak, present: !!o.present, line };
+  const out: HostState = { status: o.status, speak: !!o.speak, present: !!o.present, line };
+  if (typeof o.sid === 'string') out.sid = o.sid.slice(0, 16);
+  if (Array.isArray(o.lines)) {
+    out.lines = o.lines.slice(-MAX_LINES).flatMap((x): SharedLine[] => {
+      const v = (x ?? {}) as Record<string, unknown>;
+      if (typeof v.id !== 'number' || !Number.isFinite(v.id)) return [];
+      return [{ id: v.id, who: String(v.who ?? '').slice(0, 4), src: String(v.src ?? '').slice(0, 600), tr: String(v.tr ?? '').slice(0, 600), ...(v.typed ? { typed: true } : {}) }];
+    });
+  }
+  const a = o.ahead as Record<string, unknown> | null | undefined;
+  if (a && typeof a === 'object') out.ahead = { who: String(a.who ?? '').slice(0, 4), tr: String(a.tr ?? '').slice(0, 600) };
+  return out;
 }
 
 const SCHEMA = [
