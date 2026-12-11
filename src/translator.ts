@@ -111,6 +111,40 @@ function toBase64(buf: ArrayBuffer): string {
   return btoa(s);
 }
 
+// Opens the mic. A saved mic that is gone (a Bluetooth headset that disconnected, or Android
+// handing out new device ids) must not stop the panel: it falls back to the default mic.
+// Mic errors get plain words, since they are shown on the start screen.
+export async function openMic(deviceId: string | undefined, onFallback: () => void): Promise<MediaStream> {
+  const ask = (id?: string) => navigator.mediaDevices.getUserMedia({
+    audio: {
+      deviceId: id ? { exact: id } : undefined,
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+  try {
+    return await ask(deviceId);
+  } catch (e) {
+    const name = (e as Error)?.name;
+    if (deviceId && name !== 'NotAllowedError' && name !== 'SecurityError') {
+      onFallback();
+      try { return await ask(); } catch (e2) { throw micError(e2); }
+    }
+    throw micError(e);
+  }
+}
+
+function micError(e: unknown): Error {
+  const name = (e as Error)?.name;
+  const msg = name === 'NotAllowedError' || name === 'SecurityError' ? 'Microphone access was blocked. Allow the mic for this app and try again.'
+    : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No microphone found. Plug one in or pick another mic in Settings.'
+    : name === 'NotReadableError' || name === 'AbortError' ? 'The microphone is busy or unavailable. Close other apps using it, or pick another mic in Settings.'
+    : (e as Error)?.message || String(e);
+  return Object.assign(new Error(msg), { name });
+}
+
 export class Translator {
   private ctx?: AudioContext;
   private stream?: MediaStream;
@@ -170,15 +204,7 @@ export class Translator {
     let stream: MediaStream | undefined, ctx: AudioContext | undefined;
     const release = () => { stream?.getTracks().forEach((t) => t.stop()); closeCtx(ctx); };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: deviceId ? { exact: deviceId } : undefined,
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      stream = await openMic(deviceId, () => this.trace('mic_fallback', { device: deviceId }));
       if (this.gone(run)) return release();
       ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));

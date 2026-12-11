@@ -24,6 +24,8 @@ const localStore: UsageStore = {
   set: (v) => { try { localStorage.setItem(QUEUE_KEY, v); } catch { /* full or private window */ } },
 };
 
+const URGENT = new Set(['start', 'status', 'mic', 'mic_fallback', 'restarted', 'hidden', 'visible']);
+
 export class UsageLog {
   enabled = true;
   private queue: UsageEvent[] = [];
@@ -54,7 +56,12 @@ export class UsageLog {
     if (!this.enabled || !this.sid) return;
     this.queue.push({ sid: this.sid, t: new Date(this.now()).toISOString(), kind, data });
     if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
+    // Saved right away, so a crash or reload (Android can restart the app) keeps what led up to it.
+    // Frequent kinds are saved at most once a second.
+    if (URGENT.has(kind)) this.save();
+    else if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = undefined; this.save(); }, 1000);
   }
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Turning logging off also forgets anything not yet sent.
   setEnabled(on: boolean) {
