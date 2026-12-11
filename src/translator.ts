@@ -269,7 +269,7 @@ export class Translator {
   // listening, and then the end of the audio stream. A session that has had no audio since its last
   // end gets nothing: push to talk paused straight after connecting, and an end sent before any
   // audio left those sessions answering nothing at all (Pixel 6 log, 2026-12-11).
-  private endAudio(sessions = Object.values(this.sessions)) {
+  private endAudio(sessions: (Session | undefined)[] = Object.values(this.sessions)) {
     for (const s of sessions) {
       if (!s || !this.spoke.has(s)) continue;
       this.spoke.delete(s);
