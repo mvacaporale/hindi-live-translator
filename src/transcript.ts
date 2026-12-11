@@ -138,6 +138,7 @@ function sameWords(roman: string, heard: string): boolean {
 
 // Common Hindi words that aren't English words; two or more mean Latin-letter text is romanized Hindi.
 const HINDI_WORDS = new Set(['hai', 'hain', 'kya', 'nahi', 'nahin', 'naheen', 'toh', 'mein', 'main', 'aap', 'hum', 'ham', 'yeh', 'ye', 'woh', 'wo', 'kar', 'karo', 'karna', 'tha', 'thi', 'bhi', 'ka', 'ki', 'ke', 'ko', 'se', 'ho', 'accha', 'acha', 'theek', 'thik', 'bahut', 'kaise', 'kyun', 'kyon', 'matlab', 'wala', 'wali', 'aur', 'lekin', 'samajh', 'batao', 'dekho', 'haan', 'ji']);
+const hasHindiWord = (s: string) => words(s).some((w) => HINDI_WORDS.has(w));
 function romanHindi(s: string): boolean {
   return mostlyLatin(s) && words(s).filter((w) => HINDI_WORDS.has(w)).length >= 2;
 }
@@ -170,7 +171,10 @@ function isEcho(l: Lane, lanes: Record<Lane, LaneState>): boolean {
   // (or Russian, Arabic...) and "translated" into Hindi is not you speaking.
   if (!mostlyLatin(heard) || foreignLatin(heard)) return true;
   if (hindiShare(me.heard) >= 0.2) return true;
-  if (sameWords(romanize(tidy(me.output)), me.heard || me.input)) return true;
+  // Only when what it heard has some Hindi words in it: English like "Hello, testing" really is
+  // said as "हेलो, टेस्टिंग" in Hindi, and that is a translation (dropping it left the panel silent).
+  const latinHeard = me.heard || me.input;
+  if (hasHindiWord(latinHeard) && sameWords(romanize(tidy(me.output)), latinHeard)) return true;
   return scriptLang(me.peer) === 'hi' && (!!tidy(them.output) || me.claimed);
 }
 

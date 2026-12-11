@@ -141,6 +141,19 @@ describe('transcript', () => {
     expect(reduce(s, { type: 'turn', lane: 'hi' }).entries).toEqual([]);
   });
 
+  it('keeps English whose Hindi is mostly the same words in Devanagari ("Hello, testing", usage log)', () => {
+    for (const tr of ['हेलो, टेस्टिंग, टेस्टिंग, टेस्टिंग।', 'नमस्ते। नमस्ते, टेस्टिंग, टेस्टिंग, टेस्टिंग।']) {
+      const s = run([
+        { type: 'input', lane: 'en', text: 'Hello, testing, testing, testing.' },
+        { type: 'input', lane: 'hi', text: 'Hello, testing, testing, testing.' },
+        { type: 'output', lane: 'hi', text: tr },
+        { type: 'turn', lane: 'en' },
+        { type: 'turn', lane: 'hi' },
+      ]);
+      expect(s.entries.map((e) => [e.who, e.tr])).toEqual([['t', tr]]);
+    }
+  });
+
   it('cuts a long translation at a sentence end', () => {
     const long = [1, 2, 3, 4, 5, 6, 7].map((n) => `This is long sentence ${n} that keeps going.`).join(' ');
     const s = run([
