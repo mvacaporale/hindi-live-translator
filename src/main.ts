@@ -1151,9 +1151,13 @@ $('go').addEventListener('click', go);
 $('refresh').addEventListener('click', () => { store(RUNNING, ''); location.reload(); });
 $<HTMLInputElement>('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 const ptt = $('ptt');
-ptt.addEventListener('pointerdown', () => talk(true));
+ptt.addEventListener('pointerdown', (e) => { try { ptt.setPointerCapture(e.pointerId); } catch { /* fine */ } talk(true); });
 ptt.addEventListener('pointerup', () => talk(false));
 ptt.addEventListener('pointerleave', () => talk(false));
+ptt.addEventListener('pointercancel', () => talk(false));
+// Holding a button on a phone opens the browser's long-press menu (Back, Reload, Share…) and
+// cancels the hold: not on the talk and record buttons.
+document.querySelectorAll<HTMLElement>('.ptt, .recbtn').forEach((b) => b.addEventListener('contextmenu', (e) => e.preventDefault()));
 bindKeys(document);
 $<HTMLInputElement>('remoteOn').addEventListener('change', (e) => { settings.remote = (e.target as HTMLInputElement).checked; applySettings(); startHost(); });
 $('rnew').addEventListener('click', () => { store(RCODE, (hostCode = newCode())); host.stop(); app.classList.remove('remote-on'); startHost(); });
