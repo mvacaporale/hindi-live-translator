@@ -6,9 +6,11 @@ interface FakeSession {
   lane: string;
   id: number;
   closed: boolean;
-  audio: number; // audio chunks received
+  audio: number; // audio chunks received (mic blocks)
+  silence: number; // silent blocks the translator added around pauses
+  ends: number; // audioStreamEnd messages
   callbacks: { onmessage(m: object): void; onclose(e: object): void };
-  sendRealtimeInput(input: { audio?: object }): void;
+  sendRealtimeInput(input: { audio?: { data: string }; audioStreamEnd?: boolean }): void;
   close(): void;
 }
 const made: FakeSession[] = [];
@@ -29,8 +31,13 @@ vi.mock('@google/genai', async (original) => ({
           id: made.length,
           closed: false,
           audio: 0,
+          silence: 0,
+          ends: 0,
           callbacks,
-          sendRealtimeInput(input) { if (input.audio) this.audio++; },
+          sendRealtimeInput(input) {
+            if (input.audio) { if (/^A{100,}/.test(input.audio.data)) this.silence++; else this.audio++; }
+            if (input.audioStreamEnd) this.ends++;
+          },
           close() { if (!this.closed) { this.closed = true; callbacks.onclose({ code: 1000, reason: '' }); } },
         };
         made.push(s);
@@ -327,6 +334,20 @@ describe('Translator session refresh', () => {
     expect(hi2.audio).toBe(before + 1);
     says(hi2, 'नमस्ते');
     expect(events.at(-1)).toEqual({ type: 'output', lane: 'hi', text: 'नमस्ते' });
+  });
+
+  it('push to talk: no end of stream before any audio; silence around each press, then the end', async () => {
+    const { t } = await startTranslator();
+    t.setPaused(true); // push to talk starts paused, right after connecting
+    const [hi, en] = open();
+    expect([hi.ends, hi.silence, en.ends]).toEqual([0, 0, 0]);
+    t.setPaused(false);
+    sendMic(); sendMic();
+    expect([hi.silence, hi.audio]).toEqual([5, 2]); // a short lead of silence, then the mic
+    t.setPaused(true);
+    expect([hi.silence, hi.ends, en.ends]).toEqual([15, 1, 1]); // a second of silence, then the end
+    t.setPaused(true); t.hold(true); // nothing sent since: nothing more to end
+    expect(hi.ends).toBe(1);
   });
 
   it('does not count silence or a paused panel as being ignored', async () => {

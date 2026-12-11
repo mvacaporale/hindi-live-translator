@@ -67,6 +67,12 @@ rather than scrolling to the small text under it.
   again 30 s later. A replaced session isn't closed at once: it gets no more audio, but its last words
   (Live Translate can send them a few seconds after the pause) still count for 3 s (`DRAIN_MS`).
   A lane that reconnected after the refresh was asked for is already fresh and is kept.
+- **Pausing and push to talk.** When the mic stops sending (pause, push to talk let go, the panel
+  speaking), each session first gets a second of silence, so its own voice detection ends the turn
+  as in normal listening, then the end of the audio stream; when it starts again, half a second of
+  silence goes first. A session that has had no audio gets no end of stream: push to talk used to
+  pause right after connecting, and sessions that got an end before any audio answered nothing
+  (Pixel 6, 2026-12-11).
 - **A lane that goes quiet is restarted.** Live Translate sometimes stops sending anything while
   its session stays open (no error, no close; Google Translate's live mode does the same, often
   within a minute). Both lanes always send back what they heard, so once the mic has heard 6 s of

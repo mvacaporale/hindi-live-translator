@@ -62,6 +62,10 @@ const OFFTRACK_WAIT_MS = 20_000;
 const OFFTRACK_MAX_MS = 2 * 60_000;
 const RECENT_CHARS = 300;
 const BLOCK_MS = 100; // each mic block is 100 ms of audio
+const TAIL_BLOCKS = 10; // silence sent before the audio stops (see endAudio)
+const LEAD_BLOCKS = 5; // silence sent before the audio starts again (a fresh session hears speech start, not mid-word)
+let silent = '';
+const SILENT_BLOCK = () => (silent ||= toBase64(new Int16Array(SAMPLE_RATE * BLOCK_MS / 1000).buffer));
 // Class Wi-Fi drops connections and sometimes leaves a request hanging, so opening a session is
 // given this long, then tried again. The panel only stops (and shows Start again) when a lane
 // could not be opened for GIVE_UP_MS, or the start screen's first try fails for START_GIVE_UP_MS.
@@ -113,6 +117,7 @@ export class Translator {
   private sessions: Partial<Record<Lane, Session>> = {};
   private stopped = true;
   private paused = false;
+  private spoke = new WeakSet<Session>(); // sessions sent audio since their last end of stream
   private held = false; // not listening while the panel speaks, without changing the status
   private deaf: Partial<Record<Lane, boolean>> = {}; // one lane not listening (see holdLane)
   private failures: number[] = [];
@@ -221,7 +226,7 @@ export class Translator {
   holdLane(lane: Lane, on: boolean) {
     if (!!this.deaf[lane] === on) return;
     this.deaf[lane] = on;
-    if (on) this.sessions[lane]?.sendRealtimeInput({ audioStreamEnd: true });
+    if (on) this.endAudio([this.sessions[lane]]);
   }
 
   setPaused(p: boolean) {
@@ -259,8 +264,18 @@ export class Translator {
     this.hooks.onLevel(0);
   }
 
-  private endAudio() {
-    for (const s of Object.values(this.sessions)) s?.sendRealtimeInput({ audioStreamEnd: true });
+  // Before the mic stops sending (pause, push to talk let go, the panel speaking), each session gets
+  // a second of silence, so its own voice detection ends the turn the way it does in normal
+  // listening, and then the end of the audio stream. A session that has had no audio since its last
+  // end gets nothing: push to talk paused straight after connecting, and an end sent before any
+  // audio left those sessions answering nothing at all (Pixel 6 log, 2026-12-11).
+  private endAudio(sessions: (Session | undefined)[] = Object.values(this.sessions)) {
+    for (const s of sessions) {
+      if (!s || !this.spoke.has(s)) continue;
+      this.spoke.delete(s);
+      for (let i = 0; i < TAIL_BLOCKS; i++) s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
+      s.sendRealtimeInput({ audioStreamEnd: true });
+    }
   }
 
   private onAudio(pcm: ArrayBuffer, rms: number) {
@@ -281,7 +296,15 @@ export class Translator {
     }
     const data = toBase64(pcm);
     for (const l of LANES) {
-      if (!this.deaf[l]) this.sessions[l]?.sendRealtimeInput({ audio: { data, mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
+      const s = this.sessions[l];
+      if (!s || this.deaf[l]) continue;
+      // Audio starting again (push to talk pressed): a little silence first, so the first word
+      // isn't clipped while the session's voice detection catches up.
+      if (!this.spoke.has(s)) {
+        this.spoke.add(s);
+        for (let i = 0; i < LEAD_BLOCKS; i++) s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
+      }
+      s.sendRealtimeInput({ audio: { data, mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
     }
   }
 
