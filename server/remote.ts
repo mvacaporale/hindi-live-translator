@@ -38,7 +38,12 @@ export function cleanCmd(c: unknown): Command | null {
   const o = c as Record<string, unknown>;
   switch (o.do) {
     case 'next': case 'prev': return { do: o.do };
-    case 'listen': case 'voice': case 'speaking': return typeof o.on === 'boolean' ? { do: o.do, on: o.on } : null;
+    case 'clip': {
+      const src = typeof o.src === 'string' ? o.src.trim().slice(0, 1000) : '';
+      const tr = typeof o.tr === 'string' ? o.tr.trim().slice(0, 1000) : '';
+      return (o.who === 't' || o.who === 's') && src && tr ? { do: 'clip', who: o.who, src, tr } : null;
+    }
+    case 'listen': case 'voice': case 'speaking': case 'recording': return typeof o.on === 'boolean' ? { do: o.do, on: o.on } : null;
     case 'listener': return isHear(o.lane) || o.lane === null ? { do: 'listener', lane: o.lane } : null;
     case 'type': {
       const text = typeof o.text === 'string' ? o.text.trim().slice(0, MAX_TYPE) : '';

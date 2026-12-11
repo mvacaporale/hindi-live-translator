@@ -10,7 +10,11 @@ export type Command =
   // says (null: it stopped), sent on join and every LISTENER_BEAT_MS; and when it starts and stops
   // speaking, so the laptop can keep its mic shut while the phone's voice is in the room.
   | { do: 'listener'; lane: Hear | null }
-  | { do: 'speaking'; on: boolean };
+  | { do: 'speaking'; on: boolean }
+  // From a phone that recorded a clip (tap to record, tap to send): while it records, so the laptop
+  // doesn't also caption the same words from the room, then the clip's translation (server/clip.ts).
+  | { do: 'recording'; on: boolean }
+  | { do: 'clip'; who: 't' | 's'; src: string; tr: string };
 
 // Which translations a device says aloud: 'hi' = the Hindi ones (English was spoken), 'en' = the
 // English ones (Hindi was spoken).
@@ -33,6 +37,8 @@ export interface HostState {
 }
 
 export const LISTENER_BEAT_MS = 15_000;
+// A phone's recorded clip is sent on its own after this long (server/clip.ts checks the size).
+export const MAX_CLIP_SECONDS = 60;
 
 export const isCode = (c: unknown): c is string => typeof c === 'string' && /^\d{4}$/.test(c);
 export const newCode = (rand = Math.random) => String(1000 + Math.floor(rand() * 9000));

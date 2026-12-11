@@ -159,9 +159,9 @@ rather than scrolling to the small text under it.
      allowed to go full screen, so a deck's own Present button shows its slides inside its pane and
      the captions stay visible.
 5. **Phone remote.** Your phone can control the laptop while the laptop keeps listening and
-   casting. On the laptop: Settings → Phone remote → **Let another phone join**; it shows a 4-digit
+   casting. On the laptop: Settings → Second phone → **Let another phone join**; it shows a 4-digit
    code (kept in that browser; **New code** makes another). On the phone (the Android app or any
-   browser): **Use this phone as a remote** on the start screen, passcode, the code, **Connect**.
+   browser): **Join from another phone** on the start screen, **Remote only**, passcode, the code, **Connect**.
    The phone remembers it and opens straight into the remote next time (**Leave** goes back).
    The remote has big **Back / Next** buttons for the slides (only while the laptop is presenting),
    **Pause / Resume listening**, **Voice on / off**, a type box (the laptop translates the English
@@ -176,19 +176,28 @@ rather than scrolling to the small text under it.
      (tables `remote_rooms`, `remote_cmds`, created on first use), so it needs `DATABASE_URL`;
      `npm run dev` keeps rooms in memory instead. A command for a code no laptop is polling is
      refused (404), not queued, so a slide never jumps later. Both sides retry through Wi-Fi drops.
-6. **A second phone says one side aloud (listening phone).** So the Hindi and the English can play
+6. **Tap to record** (Settings → Listening → Mic: **Tap to record**). No live listening: the
+   bottom bar has a **हिंदी** and an **English** button. Tap one, speak, tap it again (or stop at
+   60 s): the clip goes to `POST /api/clip` (`server/clip.ts`; 16 kHz mono WAV from
+   `src/recorder.ts`, base64, with `lang` from the button), Gemini (same Flash models as the type
+   box) transcribes and translates it, and it becomes a finished caption that is always said aloud,
+   like a typed line, on the device that says that side. With a second phone joined (next point),
+   each device keeps only its own language's button. Recording pauses the live mic in the other
+   modes, and a phone's recording pauses the main device's mic (same setting as below).
+7. **A second phone says one side aloud and records it (listening phone).** So the Hindi and the English can play
    on different devices: a kid's phone says the Hindi translations of your English, and your
    device says the English translations of the kids' Hindi. Your device stays the only one that
    listens and translates; the other phone only receives finished lines and speaks them
    (`src/listener.ts`).
-   - Join: on your device, Settings → Phone remote → **Let another phone join** shows a QR code.
+   - Join: on your device, Settings → Second phone → **Let another phone join** shows a QR code.
      Scanning it opens `/?join=<code>&hear=hi#p=<passcode>` (the passcode is in the `#` part, so it
      never reaches a server log; the page removes it from the address bar), straight into saying
-     the Hindi. **Share link** sends the same link. Or on that phone: **Hear the translation on
-     this phone**, passcode, code. On a joined phone, **Say aloud here** switches between
-     Nothing (a plain remote), हिंदी and English. A listening phone hides the remote buttons, shows
-     the last lines of its side, and keeps its screen on (Android freezes a page that is off
-     screen). A link opened without a tap first shows **Tap to turn on the sound** (autoplay rules).
+     the Hindi. **Share link** sends the same link. Or on that phone: **Join from another phone**,
+     pick हिंदी / English / Remote only, passcode, code. The chip next to **Leave** switches later.
+     A listening phone hides the remote buttons, shows the last lines in its own language, has one
+     record button in its language (its clip goes to the main device as a `clip` command and into
+     the captions), and keeps its screen on (Android freezes a page that is off screen). A link
+     opened without a tap first shows **Tap to turn on the sound** (autoplay rules).
    - Voice on your device: Settings → Voice → **Speak translations aloud**, **Say** हिंदी (default,
      as before) / English / Both. While a phone says one side, your device says the other side,
      whatever **Say** is set to, so nothing is said twice; lines typed in the box go to a Hindi
