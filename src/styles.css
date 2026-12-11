@@ -177,6 +177,19 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .app:not(.remote-host) .remoteopts{display:none}
 .remoteopts{display:flex;flex-direction:column;gap:8px}
 .remoteopts .row{flex-direction:row;align-items:center;gap:12px}
+.rqrrow{align-items:flex-start!important}
+.rqr{flex:none;width:132px;height:132px;background:#fff;border-radius:8px;overflow:hidden}
+.rqr svg{display:block;width:100%;height:100%}
+.rqr:empty{display:none}
+.rqrtext{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--mute)}
+#rshare{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
+/* Listening phone: says one side aloud and shows its lines; the remote's controls step aside. */
+.rhearrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:14px}
+.remote.hearing .rslides,.remote.hearing .rrow,.remote.hearing .compose{display:none}
+.remote.hearing .rline{justify-content:flex-end;gap:6px}
+.remote.hearing .rline .tr{font-size:26px}
+.remote.hearing .rline .tr:not(:nth-last-child(2)){opacity:.55;font-size:20px}
+.remote.speaking .dot{box-shadow:0 0 0 4px rgba(47,191,113,.35)}
 .rcode{font-size:30px;letter-spacing:.18em;color:var(--ink);font-variant-numeric:tabular-nums}
 #rnew{margin-left:auto;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 /* The laptop's pill shows a small phone while a remote is connected. */

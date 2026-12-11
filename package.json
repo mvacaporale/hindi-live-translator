@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
-    "@neondatabase/serverless": "1.2.0"
+    "@neondatabase/serverless": "1.2.0",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

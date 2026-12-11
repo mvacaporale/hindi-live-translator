@@ -1,4 +1,4 @@
-// Text-to-speech for the Hindi translations, through ElevenLabs. Like the token endpoint, the key
+// Text-to-speech for the translations (Hindi, or English with lang 'en'), through ElevenLabs. Like the token endpoint, the key
 // stays on the server and the passcode keeps strangers from spending it.
 import type { TokenEnv } from './token.js';
 
@@ -46,6 +46,7 @@ export async function handleSpeakRequest(
   env: SpeakEnv,
   fetchImpl: typeof fetch = fetch,
   style: unknown = 'soft',
+  lang: unknown = 'hi', // 'en' for the English translations of what the class said
 ): Promise<SpeakResult> {
   if (!env.ELEVENLABS_API_KEY || !env.APP_PASSCODE) {
     return { status: 500, error: 'Server is missing ELEVENLABS_API_KEY or APP_PASSCODE.' };
@@ -62,7 +63,7 @@ export async function handleSpeakRequest(
     body: JSON.stringify({
       text: (text as string).trim().slice(0, MAX_CHARS),
       model_id: env.ELEVENLABS_MODEL || DEFAULT_MODEL,
-      language_code: 'hi',
+      language_code: lang === 'en' ? 'en' : 'hi',
       voice_settings: preset.settings,
     }),
   });

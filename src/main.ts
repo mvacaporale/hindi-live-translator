@@ -9,7 +9,9 @@ import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
 import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 import { RemoteClient, RemoteHost, type ClientView, type Command, type HostState } from './remote';
-import { isCode, newCode } from '../server/remoteCode';
+import { isCode, isHear, newCode, LISTENER_BEAT_MS } from '../server/remoteCode';
+import { ListenerFeed, ListenerLink, lineLang, type Hear } from './listener';
+import qrcode from 'qrcode-generator';
 import { refused } from './http';
 
 // ---- settings (defaults are the picks from the mockup) ----
@@ -35,8 +37,11 @@ interface Settings {
   splitSide: number; // captions' share of the width beside the slides, dragged with the divider (0 = default third)
   splitBelow: number; // captions' share of the height below the slides (0 = default)
   remote: boolean; // let a phone control this laptop (phone remote, src/remote.ts)
+  speakLines: Hear | 'both'; // which translations this device says aloud (when no listening phone takes a side)
+  holdForPhone: boolean; // keep the mic shut while a listening phone speaks (src/listener.ts)
+  hear: Hear | 'off'; // on a joined phone: which side of the translation it says aloud
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', geminiTiming: 'line', model: 'fast', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', geminiTiming: 'line', model: 'fast', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false, speakLines: 'hi', holdForPhone: true, hear: 'off' };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -93,6 +98,7 @@ function applySettings() {
   nativeVoice.mode = settings.geminiTiming;
   app.classList.toggle('gemini-voice', settings.voiceStyle === 'gemini');
   $<HTMLInputElement>('remoteOn').checked = settings.remote;
+  $<HTMLInputElement>('holdForPhone').checked = settings.holdForPhone;
   app.classList.toggle('remote-host', settings.remote);
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
@@ -129,7 +135,7 @@ function emit(ev: TranscriptEvent) {
   try { tracker.on(ev); } catch { /* ignore */ }
   const lastBefore = state.entries[state.entries.length - 1]?.id;
   state = reduce(state, ev);
-  if (ev.type === 'clear') loggedUpTo = 0;
+  if (ev.type === 'clear') { loggedUpTo = 0; spokenUpTo = 0; clears++; }
   else logLines();
   if (ev.type === 'clear' || state.entries[state.entries.length - 1]?.id !== lastBefore) publishRemote();
   speakNew();
@@ -207,19 +213,25 @@ function render() {
 // ---- speaking Hindi aloud ----
 let spokenUpTo = 0; // id of the last entry already spoken (or skipped)
 let voiceFails = 0; // voice errors in a row
+async function fetchAudio(text: string) {
+  const r = await fetch('/api/speak', {
+    method: 'POST',
+    headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
+    // Hindi translations are in Devanagari; anything else is an English one.
+    body: JSON.stringify({ text, style: settings.voiceStyle, lang: /[\u0900-\u097F]/.test(text) ? 'hi' : 'en' }),
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Speech failed (${r.status})`);
+  return r;
+}
+// The mic is shut while this device speaks, and while a listening phone in the room does.
+let selfSpeaking = false, phoneSpeaking = false;
+function holdMic() { translator.hold(selfSpeaking || phoneSpeaking); }
 const speaker = new Speaker({
-  async fetchAudio(text) {
-    const r = await fetch('/api/speak', {
-      method: 'POST',
-      headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
-      body: JSON.stringify({ text, style: settings.voiceStyle }),
-    });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Speech failed (${r.status})`);
-    return r;
-  },
+  fetchAudio,
   onSpeaking(on) {
     if (on) voiceFails = 0;
-    translator.hold(on);
+    selfSpeaking = on;
+    holdMic();
     app.classList.toggle('speaking', on);
   },
   // One slow or failed line is skipped; the voice is only switched off when it keeps failing.
@@ -236,9 +248,18 @@ const speaker = new Speaker({
 });
 // The line in progress has paused: fetch its speech now, so it can start as soon as the line ends.
 function prefetchSpeech() {
-  if (!settings.speak || settings.voiceStyle === 'gemini') return;
   const live = liveEntry(state);
-  if (live?.who === 't' && live.tr) speaker.prefetch(live.tr);
+  if (!live?.tr) return;
+  if (saysHere(live.who) && !(live.who === 't' && settings.voiceStyle === 'gemini')) speaker.prefetch(live.tr);
+  if (link.lane === lineLang(live.who)) { ahead = { who: live.who, tr: live.tr }; publishRemote(); }
+}
+// Which lines this device says aloud. A listening phone takes its side, and this device then says
+// the other side: the phone says the Hindi, this one the English (or the other way round).
+function saysHere(who: string) {
+  if (!settings.speak) return false;
+  const lang = lineLang(who), phone = link.lane;
+  if (phone) return lang !== phone;
+  return settings.speakLines === 'both' || settings.speakLines === lang;
 }
 // Keeps the speech function warm while the voice is on, so a line doesn't wait for a cold start.
 const WARM_MS = 4 * 60_000;
@@ -251,7 +272,7 @@ function warmSpeech() {
 setInterval(warmSpeech, 30_000);
 
 // The Gemini voice: the Hindi lane's own audio, so nothing is fetched (src/nativeVoice.ts).
-const geminiVoice = () => settings.speak && settings.voiceStyle === 'gemini';
+const geminiVoice = () => settings.voiceStyle === 'gemini' && saysHere('t') && link.lane !== 'hi';
 let lineStart = 0; // when the Hindi lane's line in progress first sent words, for the timing log
 const nativeVoice = new NativeVoice({
   onSpeaking(on) {
@@ -276,12 +297,16 @@ function speakNew() {
   const last = state.entries[state.entries.length - 1];
   if (!last || last.id <= spokenUpTo) return;
   for (const e of state.entries) {
-    if (e.id > spokenUpTo && e.who === 't' && !e.typed && settings.speak) {
-      if (settings.voiceStyle !== 'gemini') speaker.say(e.tr);
-      else nativeVoice.say(); // line mode: its audio has arrived already; live mode: spoken already
+    if (e.id <= spokenUpTo) continue;
+    if (link.lane === lineLang(e.who)) link.handOver(); // the listening phone says this one
+    else if (!e.typed && saysHere(e.who)) {
+      // Gemini voice: a Hindi line's audio has arrived already (after each line) or was spoken already (while I talk)
+      if (e.who === 't' && settings.voiceStyle === 'gemini') nativeVoice.say();
+      else speaker.say(e.tr);
     }
   }
   spokenUpTo = last.id;
+  ahead = null;
 }
 function setSpeak(on: boolean) {
   settings.speak = on;
@@ -315,7 +340,7 @@ async function sendTyped(fromRemote?: string) {
     log('typed', { ms: Date.now() - t0 });
     emit({ type: 'typed', src: text, tr: body.hi });
     autoTop = feed.scrollTop; // follow the typed line on the next render, even if scrolled up
-    speaker.say(body.hi);
+    if (link.lane !== 'hi') speaker.say(body.hi); // else the listening phone says it
     if (fromRemote === undefined) box.value = '';
   } catch (e) {
     log('typed_error', { message: (e as Error).message });
@@ -712,11 +737,19 @@ const host = new RemoteHost({
   },
   onError(msg) { $('rinfo').textContent = msg; },
 });
+// Line ids start again after New chat or a reload, so the listening phone is told which run they
+// belong to.
+const pageSid = Math.random().toString(36).slice(2, 8);
+let clears = 0;
+let ahead: { who: string; tr: string } | null = null; // the paused line a listening phone may prefetch
 function hostState(): HostState {
   const last = state.entries[state.entries.length - 1];
   return {
     status: app.dataset.status || 'idle', speak: settings.speak, present: settings.present,
     line: last ? { who: last.who, src: last.src, tr: last.tr } : null,
+    sid: `${pageSid}${clears}`,
+    lines: state.entries.slice(-4).map((e) => ({ id: e.id, who: e.who, src: e.src, tr: e.tr, ...(e.typed ? { typed: true } : {}) })),
+    ahead,
   };
 }
 function publishRemote() { if (host.running) host.publish(hostState()); }
@@ -727,11 +760,52 @@ function startHost() {
 }
 function showRemoteInfo() {
   $('rcode').textContent = hostCode;
+  const phone = link.lane;
   $('rinfo').textContent = !settings.remote ? '' : !getPass() ? 'Enter the passcode and start listening first.'
+    : phone ? `A phone is saying the ${LANG_NAME[phone]}${settings.speak ? `; this device says the ${LANG_NAME[phone === 'hi' ? 'en' : 'hi']}` : ' (turn the voice on here for the other side)'}.`
     : host.remote ? 'Your phone is connected.' : 'Waiting for your phone…';
+  showJoinQr();
 }
+const LANG_NAME: Record<Hear, string> = { hi: 'Hindi', en: 'English' };
+// The link a listening phone opens: this code, and the passcode in the #fragment (never sent to
+// the server), so a guest doesn't have to type anything.
+function joinLink() { return `${location.origin}/?join=${hostCode}&hear=hi#p=${encodeURIComponent(getPass())}`; }
+let qrFor = '';
+function showJoinQr() {
+  const url = settings.remote && getPass() ? joinLink() : '';
+  if (url === qrFor) return;
+  qrFor = url;
+  if (!url) { $('rqr').replaceChildren(); return; }
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  $('rqr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+async function shareJoinLink() {
+  const url = joinLink();
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Live translate', text: 'Hear the Hindi translation on this phone', url }); return; }
+    await navigator.clipboard.writeText(url);
+    alertInline('Link copied');
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') alertInline('Couldn’t share the link');
+  }
+}
+// Laptop side of the listening phone.
+const link = new ListenerLink({
+  onHold(on) { phoneSpeaking = on; holdMic(); },
+  onChange(lane) {
+    if (!demo) log('listener', { lane });
+    alertInline(lane ? `Phone joined: it says the ${LANG_NAME[lane]}` : 'Listening phone left');
+    showRemoteInfo();
+  },
+  holdMic: () => settings.holdForPhone,
+});
+setInterval(() => link.check(), 5000);
 let typedChain = Promise.resolve();
 function runRemoteCmd(c: Command) {
+  if (c.do === 'speaking') { link.speaking(c.on); return; }
+  if (c.do === 'listener') { link.heard(c.lane); return; }
   if (!demo) log('remote', { do: c.do });
   switch (c.do) {
     case 'next': case 'prev':
@@ -749,7 +823,15 @@ function runRemoteCmd(c: Command) {
 const client = new RemoteClient({
   fetch: (u, i) => fetch(u, i),
   passcode: getPass,
-  onView(v) { view = v; renderRemote(); },
+  onView(v) {
+    const back = v.host && !view.host;
+    view = v;
+    renderRemote();
+    for (const text of hearFeed.take(v.state)) phoneSpeaker.say(text);
+    const early = hearFeed.ahead(v.state);
+    if (early) phoneSpeaker.prefetch(early);
+    if (back) beat(); // the laptop (re)appeared: tell it at once which side this phone says
+  },
   onError(msg, fatal) {
     if (fatal) { if (/passcode/i.test(msg)) setPass(''); showJoin(msg); }
     else remoteNote(msg);
@@ -757,6 +839,45 @@ const client = new RemoteClient({
 });
 let view: ClientView = { state: null, host: false };
 let rnote = '';
+
+// ---- listening phone (src/listener.ts): this phone says one side of the translation aloud ----
+const hearFeed = new ListenerFeed();
+let phoneFails = 0;
+const phoneSpeaker = new Speaker({
+  fetchAudio,
+  onSpeaking(on) {
+    if (on) phoneFails = 0;
+    $('remote').classList.toggle('speaking', on);
+    void client.send({ do: 'speaking', on }, true);
+  },
+  onError(msg) {
+    if (++phoneFails >= 3) { phoneFails = 0; setHear('off'); remoteNote(`Voice off: ${msg}`); }
+    else remoteNote(`Voice skipped a line: ${msg}`);
+  },
+});
+const hearing = () => (settings.hear === 'off' ? null : settings.hear);
+function beat() { if (client.code) void client.send({ do: 'listener', lane: hearing() }, true); }
+setInterval(() => { if (client.code && hearing()) beat(); }, LISTENER_BEAT_MS);
+function setHear(h: Settings['hear']) {
+  settings.hear = h;
+  hearFeed.lane = hearing();
+  if (!hearFeed.lane) phoneSpeaker.stop();
+  applySettings();
+  beat();
+  keepAwake();
+  renderRemote();
+}
+// A listening phone must stay on screen (Android freezes a page that isn't), so it keeps it awake.
+let wake: { release(): Promise<void> } | null = null;
+async function keepAwake() {
+  const want = !!client.code && !!hearing() && !document.hidden;
+  if (!want) { void wake?.release().catch(() => {}); wake = null; return; }
+  if (wake) return;
+  try { wake = await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { wake = null; }
+}
+document.addEventListener('visibilitychange', () => { wake = null; void keepAwake(); });
+// Sound needs one tap on the page first (autoplay rules), e.g. after opening a join link.
+const soundReady = () => (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
 function openRemote() {
   $('remote').hidden = false;
   const code = stored(RJOIN);
@@ -774,13 +895,20 @@ function showJoin(error?: string) {
 function joinRemote(code: string) {
   store(RJOIN, code);
   view = { state: null, host: false };
+  hearFeed.reset();
+  hearFeed.lane = hearing();
   $('rjoin').hidden = true;
   $('rpad').hidden = false;
   client.join(code);
+  beat();
+  void keepAwake();
   renderRemote();
 }
 function leaveRemote() {
+  if (hearing()) void client.send({ do: 'listener', lane: null }, true);
+  phoneSpeaker.stop();
   client.leave();
+  void keepAwake();
   store(RJOIN, '');
   $('remote').hidden = true;
   showStart();
@@ -794,8 +922,13 @@ function renderRemote() {
   const st = view.state, on = view.host && !!st;
   const status = !on ? 'gone' : st.status;
   $('remote').dataset.status = status;
+  const hear = hearing();
+  $('remote').classList.toggle('hearing', !!hear);
+  $('rsound').hidden = !hear || soundReady();
   $('rstatus').textContent = rnote || (!on ? `Looking for the laptop (code ${client.code})…`
-    : st.status === 'idle' || st.status === 'error' ? 'Laptop connected: press Start there' : `Laptop: ${LABEL[st.status as Status] ?? st.status}`);
+    : st.status === 'idle' || st.status === 'error' ? 'Laptop connected: press Start there'
+    : hear && st.status === 'listening' ? `Saying the ${hear === 'hi' ? 'हिंदी' : 'English'} here`
+    : `Laptop: ${LABEL[st.status as Status] ?? st.status}`);
   const running = on && (st.status === 'listening' || st.status === 'paused' || st.status === 'reconnecting');
   const paused = on && st.status === 'paused';
   $('rlisten').textContent = paused ? 'Resume listening' : 'Pause listening';
@@ -807,15 +940,18 @@ function renderRemote() {
     $<HTMLButtonElement>(id).disabled = !on || !st.present;
     $(id).title = on && !st.present ? 'Turn on the presentation on the laptop' : '';
   }
-  const line = on ? st.line : null;
   const box = $('rline');
-  if (!line || !line.tr) {
+  // A listening phone shows the last few lines of its side; a remote the newest caption.
+  const lines = !on ? [] : hear ? (st.lines ?? []).filter((l) => l.tr && lineLang(l.who) === hear).slice(-3)
+    : st.line?.tr ? [st.line] : [];
+  if (!lines.length) {
     const hint = document.createElement('p');
     hint.className = 'rhint';
-    hint.textContent = on ? 'The newest caption shows here.' : 'Open Settings → Phone remote on the laptop, turn it on, and check the code.';
+    hint.textContent = !on ? 'Open Settings → Phone remote on the laptop, turn it on, and check the code.'
+      : hear ? `The ${hear === 'hi' ? 'हिंदी' : 'English'} translations show here and are said aloud.` : 'The newest caption shows here.';
     box.replaceChildren(hint);
   } else {
-    box.replaceChildren(p('tr', line.tr, line.who === 't' ? 'hi' : 'en'), p('src', line.src, line.who === 't' ? 'en' : 'hi'));
+    box.replaceChildren(...lines.flatMap((l) => [p('tr', l.tr, l.who === 't' ? 'hi' : 'en'), p('src', l.src, l.who === 't' ? 'en' : 'hi')]));
   }
 }
 async function remoteSend(btn: HTMLElement | null, cmd: Command) {
@@ -907,7 +1043,16 @@ ptt.addEventListener('pointerleave', () => talk(false));
 bindKeys(document);
 $<HTMLInputElement>('remoteOn').addEventListener('change', (e) => { settings.remote = (e.target as HTMLInputElement).checked; applySettings(); startHost(); });
 $('rnew').addEventListener('click', () => { store(RCODE, (hostCode = newCode())); host.stop(); app.classList.remove('remote-on'); startHost(); });
-$('useRemote').addEventListener('click', openRemote);
+$('useRemote').addEventListener('click', () => { if (hearing()) setHear('off'); openRemote(); });
+$('useListen').addEventListener('click', () => { if (!hearing()) setHear('hi'); openRemote(); });
+$('rhear').addEventListener('click', () => setHear(settings.hear)); // the .seg handler has set it
+$('rsound').addEventListener('click', () => { phoneSpeaker.say(settings.hear === 'en' ? 'Sound is on.' : 'आवाज़ चालू है।'); renderRemote(); });
+$('rshare').addEventListener('click', () => { void shareJoinLink(); });
+$<HTMLInputElement>('holdForPhone').addEventListener('change', (e) => {
+  settings.holdForPhone = (e.target as HTMLInputElement).checked;
+  if (!settings.holdForPhone) link.release();
+  applySettings();
+});
 $('rback').addEventListener('click', () => { $('remote').hidden = true; });
 $('rleave').addEventListener('click', leaveRemote);
 $('rjoin').addEventListener('submit', (e) => {
@@ -942,6 +1087,17 @@ if (demo) {
 } else {
   setStatus('idle');
   showStart();
-  if (isCode(stored(RJOIN))) openRemote(); // this phone was last used as a remote
+  // A join link (from the laptop's QR code): ?join=1234&hear=hi#p=passcode
+  const q = new URLSearchParams(location.search);
+  const joinCode = q.get('join'), linkPass = new URLSearchParams(location.hash.slice(1)).get('p');
+  if (isCode(joinCode)) {
+    if (linkPass) setPass(linkPass);
+    store(RJOIN, joinCode);
+    const h = q.get('hear');
+    settings.hear = isHear(h) ? h : 'off';
+    applySettings();
+    history.replaceState(null, '', location.pathname); // keep the passcode out of the address bar
+  }
+  if (isCode(stored(RJOIN))) openRemote(); // this phone was last used as a remote or to listen
 }
 startHost();

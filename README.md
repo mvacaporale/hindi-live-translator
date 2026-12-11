@@ -170,7 +170,7 @@ rather than scrolling to the small text under it.
      allowed to go full screen, so a deck's own Present button shows its slides inside its pane and
      the captions stay visible.
 5. **Phone remote.** Your phone can control the laptop while the laptop keeps listening and
-   casting. On the laptop: Settings → Phone remote → **Control from my phone**; it shows a 4-digit
+   casting. On the laptop: Settings → Phone remote → **Let another phone join**; it shows a 4-digit
    code (kept in that browser; **New code** makes another). On the phone (the Android app or any
    browser): **Use this phone as a remote** on the start screen, passcode, the code, **Connect**.
    The phone remembers it and opens straight into the remote next time (**Leave** goes back).
@@ -187,6 +187,33 @@ rather than scrolling to the small text under it.
      (tables `remote_rooms`, `remote_cmds`, created on first use), so it needs `DATABASE_URL`;
      `npm run dev` keeps rooms in memory instead. A command for a code no laptop is polling is
      refused (404), not queued, so a slide never jumps later. Both sides retry through Wi-Fi drops.
+6. **A second phone says one side aloud (listening phone).** So the Hindi and the English can play
+   on different devices: a kid's phone says the Hindi translations of your English, and your
+   device says the English translations of the kids' Hindi. Your device stays the only one that
+   listens and translates; the other phone only receives finished lines and speaks them
+   (`src/listener.ts`).
+   - Join: on your device, Settings → Phone remote → **Let another phone join** shows a QR code.
+     Scanning it opens `/?join=<code>&hear=hi#p=<passcode>` (the passcode is in the `#` part, so it
+     never reaches a server log; the page removes it from the address bar), straight into saying
+     the Hindi. **Share link** sends the same link. Or on that phone: **Hear the translation on
+     this phone**, passcode, code. On a joined phone, **Say aloud here** switches between
+     Nothing (a plain remote), हिंदी and English. A listening phone hides the remote buttons, shows
+     the last lines of its side, and keeps its screen on (Android freezes a page that is off
+     screen). A link opened without a tap first shows **Tap to turn on the sound** (autoplay rules).
+   - Voice on your device: Settings → Voice → **Speak translations aloud**, **Say** हिंदी (default,
+     as before) / English / Both. While a phone says one side, your device says the other side,
+     whatever **Say** is set to, so nothing is said twice; lines typed in the box go to a Hindi
+     phone too. English is spoken by the same ElevenLabs voice with `language_code: "en"` (the
+     `lang` field of `POST /api/speak`).
+   - The laptop's state carries the last 4 finished lines with ids (`lines`, plus `sid`, which
+     changes on reload and New chat when ids start again) and the paused line (`ahead`), so the
+     phone prefetches its speech like the laptop does. The phone checks in every 15 s
+     (`{ do: 'listener', lane }`; gone after 45 s) and says when it starts and stops speaking
+     (`{ do: 'speaking', on }`). In a test with two headless browsers, a line reached the phone's
+     speech request ~0.25 s after the laptop published it (in-memory rooms; Neon adds a little).
+   - **Pause my mic while the phone speaks** (on by default): the phone's voice is in the room,
+     so your mic shuts when a line of the phone's side ends, until the phone says it finished (4 s
+     if it never starts, 30 s at most). Turn it off if that phone uses headphones.
 
 The kids are in the room, so everything comes through one mic. A mic that picks up the room well
 (a conference or boundary mic) will help the kids' side most. Settings are saved in the browser.
@@ -234,7 +261,7 @@ same. Or query it in the Neon console, e.g.
 npm install
 cp .env.example .env   # fill in GEMINI_API_KEY and APP_PASSCODE
 npm run dev            # http://localhost:5173
-npm test               # unit tests (transcript, romanizer, token, speak, usage and remote endpoints, speaker, translator, usage log, phone remote)
+npm test               # unit tests (transcript, romanizer, token, speak, usage and remote endpoints, speaker, translator, usage log, phone remote, listening phone)
 npm run build          # typecheck + production build
 ```
 
@@ -242,7 +269,7 @@ npm run build          # typecheck + production build
 
 Live at <https://hindi-live-translator-mauve.vercel.app> (try `/?demo` without a passcode).
 Vercel, Git-connected, production branch `main` (merge = deploy). Project env vars:
-`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log and the phone remote `DATABASE_URL` (Neon, see above); for spoken Hindi also `ELEVENLABS_API_KEY`
+`GEMINI_API_KEY` (AI Studio key) and `APP_PASSCODE`; for the usage log and the phone remote `DATABASE_URL` (Neon, see above); for spoken translations also `ELEVENLABS_API_KEY`
 and optionally `ELEVENLABS_VOICE_ID` (used by the **Clear** voice; defaults to the premade voice `21m00Tcm4TlvDq8ikWAM`)
 and `ELEVENLABS_MODEL` (defaults to `eleven_flash_v2_5`). CI (`.github/workflows/ci.yml`) runs the
 tests and build on every PR.
