@@ -407,7 +407,8 @@ const translator = new Translator({
   onPause: prefetchSpeech,
   onStatus: setStatus,
   onLevel: (rms) => { app.style.setProperty('--lvl', String(Math.min(1, rms * 4))); },
-  onTrace: log,
+  // The saved mic was gone, so the default mic is in use: Settings should say so too.
+  onTrace: (kind, data) => { if (kind === 'mic_fallback') { settings.device = ''; save(); } log(kind, data); },
 });
 
 // The app going off screen and the network going away explain slow reconnects in the usage log.
@@ -440,6 +441,7 @@ async function go() {
   if (typed) setPass(typed);
   if (!getPass()) { showStart('Enter the passcode first.'); return; }
   $('start').hidden = true;
+  store(RUNNING, String(Date.now()));
   startHost();
   usage.newSession();
   log('start', {
@@ -736,6 +738,7 @@ function alertInline(msg: string) {
 const RCODE = 'hlt-remote-code', RJOIN = 'hlt-remote-join';
 const stored = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const store = (k: string, v: string) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } };
+const RUNNING = 'hlt-running'; // set by Start, so a page that starts over by itself can tell
 let hostCode = stored(RCODE);
 if (!isCode(hostCode)) store(RCODE, (hostCode = newCode()));
 
@@ -1113,7 +1116,9 @@ $<HTMLSelectElement>('device').addEventListener('change', async (e) => {
   applySettings();
   if (translator.isRunning) await listen(); // start() ends the current run first
 });
-$('gear').addEventListener('click', () => { listDevices(); showUsageInfo(); $('settings').hidden = false; });
+function openSettings() { listDevices(); showUsageInfo(); $('settings').hidden = false; }
+$('gear').addEventListener('click', openSettings);
+$('startSettings').addEventListener('click', openSettings); // mic choice and Copy log, even when Start fails
 $('done').addEventListener('click', () => { $('settings').hidden = true; });
 // New chat: empty panel, a new usage-log session, and fresh Live sessions that don't remember
 // what was said before.
@@ -1143,7 +1148,7 @@ $('typeBtn').addEventListener('click', () => {
 $('typeForm').addEventListener('submit', (e) => { e.preventDefault(); void sendTyped(); });
 $('popout').addEventListener('click', () => { popOut().catch((e) => alertInline(e.message)); });
 $('go').addEventListener('click', go);
-$('refresh').addEventListener('click', () => location.reload());
+$('refresh').addEventListener('click', () => { store(RUNNING, ''); location.reload(); });
 $<HTMLInputElement>('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 const ptt = $('ptt');
 ptt.addEventListener('pointerdown', () => talk(true));
@@ -1198,7 +1203,15 @@ if (demo) {
   render();
 } else {
   setStatus('idle');
-  showStart();
+  // The page started over while it was listening (Android restarted the app, or the page crashed).
+  // Say so, since otherwise it just looks like the start screen, and point at the log.
+  const ranAt = Number(stored(RUNNING));
+  store(RUNNING, '');
+  if (ranAt && Date.now() - ranAt < 2 * 60_000) {
+    showStart('The app restarted by itself while starting. Tap "Settings and usage log", then "Copy latest sessions", and send it to Claude.');
+    usage.newSession();
+    log('restarted', { agoMs: Date.now() - ranAt });
+  } else showStart();
   // A join link (from the laptop's QR code): ?join=1234&hear=hi#p=passcode
   const q = new URLSearchParams(location.search);
   const joinCode = q.get('join'), linkPass = new URLSearchParams(location.hash.slice(1)).get('p');

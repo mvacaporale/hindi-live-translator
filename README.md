@@ -67,6 +67,15 @@ rather than scrolling to the small text under it.
   again 30 s later. A replaced session isn't closed at once: it gets no more audio, but its last words
   (Live Translate can send them a few seconds after the pause) still count for 3 s (`DRAIN_MS`).
   A lane that reconnected after the refresh was asked for is already fresh and is kept.
+- **Mic choice.** A mic picked in Settings that is gone (a Bluetooth headset that disconnected, or
+  Android giving the mic a new id) doesn't stop Start: the default mic is used and Settings goes back
+  to Default mic (`openMic` in `src/translator.ts`, logged as `mic_fallback`). Mic errors are shown
+  in plain words on the start screen.
+- **Start screen after a restart.** If the page starts over within 2 minutes of Start (Android
+  restarting the app, or a crash), the start screen says so and logs `restarted`. The start screen
+  has **Settings and usage log**, so the mic and Copy latest sessions are reachable even when
+  listening won't start. The usage queue is saved to the phone at once for key events, so the log
+  keeps what led up to a crash.
 - **Pausing and push to talk.** When the mic stops sending (pause, push to talk let go, the panel
   speaking), each session first gets a second of silence, so its own voice detection ends the turn
   as in normal listening, then the end of the audio stream; when it starts again, half a second of
