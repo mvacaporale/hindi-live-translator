@@ -62,7 +62,11 @@ const OFFTRACK_WAIT_MS = 20_000;
 const OFFTRACK_MAX_MS = 2 * 60_000;
 const RECENT_CHARS = 300;
 const BLOCK_MS = 100; // each mic block is 100 ms of audio
-const TAIL_BLOCKS = 10; // silence sent before the audio stops (see endAudio)
+// While the mic is paused (push to talk let go, the panel speaking), sessions get silence instead of
+// the mic for up to QUIET_FEED_MS, then the end of the audio stream. Ending the stream at every
+// release left sessions answering nothing, or only part, at the next press (push to talk logs,
+// 2026-12-11); a steady stream of silence is what normal listening sends between sentences.
+export const QUIET_FEED_MS = 60_000;
 const LEAD_BLOCKS = 5; // silence sent before the audio starts again (a fresh session hears speech start, not mid-word)
 let silent = '';
 const SILENT_BLOCK = () => (silent ||= toBase64(new Int16Array(SAMPLE_RATE * BLOCK_MS / 1000).buffer));
@@ -152,6 +156,8 @@ export class Translator {
   private stopped = true;
   private paused = false;
   private spoke = new WeakSet<Session>(); // sessions sent audio since their last end of stream
+  private lastReal = new WeakMap<Session, number>(); // when each session last got mic audio
+  private ended = false; // a quiet stretch outlasted QUIET_FEED_MS and the stream was ended
   private held = false; // not listening while the panel speaks, without changing the status
   private deaf: Partial<Record<Lane, boolean>> = {}; // one lane not listening (see holdLane)
   private failures: number[] = [];
@@ -244,7 +250,7 @@ export class Translator {
   hold(on: boolean) {
     if (on === this.held) return;
     this.held = on;
-    if (on) this.endAudio();
+    if (!on) this.afterQuiet();
   }
 
   // Stops sending audio to one lane only. While the Gemini voice speaks Hindi over the room during
@@ -252,13 +258,13 @@ export class Translator {
   holdLane(lane: Lane, on: boolean) {
     if (!!this.deaf[lane] === on) return;
     this.deaf[lane] = on;
-    if (on) this.endAudio([this.sessions[lane]]);
+    if (!on) this.afterQuiet();
   }
 
   setPaused(p: boolean) {
     if (this.stopped || p === this.paused) return;
     this.paused = p;
-    if (p) this.endAudio();
+    if (!p) this.afterQuiet();
     // Resuming while a lane is still reconnecting says so, rather than "Listening".
     this.hooks.onStatus(p ? 'paused' : LANES.every((l) => this.sessions[l]) ? 'listening' : 'reconnecting');
   }
@@ -290,22 +296,34 @@ export class Translator {
     this.hooks.onLevel(0);
   }
 
-  // Before the mic stops sending (pause, push to talk let go, the panel speaking), each session gets
-  // a second of silence, so its own voice detection ends the turn the way it does in normal
-  // listening, and then the end of the audio stream. A session that has had no audio since its last
-  // end gets nothing: push to talk paused straight after connecting, and an end sent before any
-  // audio left those sessions answering nothing at all (Pixel 6 log, 2026-12-11).
-  private endAudio(sessions: (Session | undefined)[] = Object.values(this.sessions)) {
-    for (const s of sessions) {
-      if (!s || !this.spoke.has(s)) continue;
-      this.spoke.delete(s);
-      for (let i = 0; i < TAIL_BLOCKS; i++) s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
-      s.sendRealtimeInput({ audioStreamEnd: true });
+  // Silence for a session while its lane isn't listening; after QUIET_FEED_MS of it, the end of the
+  // stream. A session that has had no audio since its last end gets nothing (an end sent before any
+  // audio left those sessions answering nothing at all, Pixel 6 log 2026-12-11).
+  private feedQuiet(s: Session) {
+    if (!this.spoke.has(s)) return;
+    if (Date.now() - (this.lastReal.get(s) ?? 0) < QUIET_FEED_MS) {
+      s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
+      return;
     }
+    this.spoke.delete(s);
+    s.sendRealtimeInput({ audioStreamEnd: true });
+    this.ended = true;
+  }
+
+  // Listening again after a quiet stretch that ended the stream: those sessions may not answer
+  // properly any more, so they are swapped for fresh ones at the next pause.
+  private afterQuiet() {
+    if (!this.ended || this.paused || this.held) return;
+    this.ended = false;
+    this.freshStart(true);
   }
 
   private onAudio(pcm: ArrayBuffer, rms: number) {
-    if (this.paused || this.held) { this.hooks.onLevel(0); return; }
+    if (this.paused || this.held) {
+      this.hooks.onLevel(0);
+      for (const l of LANES) { const ss = this.sessions[l]; if (ss) this.feedQuiet(ss); }
+      return;
+    }
     this.hooks.onLevel(rms);
     // The floor follows the quietest recent level: it drops at once and creeps back up slowly.
     this.noiseFloor = Math.max(VOICE_MIN_RMS / 4, Math.min(rms, this.noiseFloor * 1.01));
@@ -323,7 +341,8 @@ export class Translator {
     const data = toBase64(pcm);
     for (const l of LANES) {
       const s = this.sessions[l];
-      if (!s || this.deaf[l]) continue;
+      if (!s) continue;
+      if (this.deaf[l]) { this.feedQuiet(s); continue; }
       // Audio starting again (push to talk pressed): a little silence first, so the first word
       // isn't clipped while the session's voice detection catches up.
       if (!this.spoke.has(s)) {
@@ -331,6 +350,7 @@ export class Translator {
         for (let i = 0; i < LEAD_BLOCKS; i++) s.sendRealtimeInput({ audio: { data: SILENT_BLOCK(), mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
       }
       s.sendRealtimeInput({ audio: { data, mimeType: `audio/pcm;rate=${SAMPLE_RATE}` } });
+      this.lastReal.set(s, Date.now());
     }
   }
 

@@ -77,11 +77,11 @@ rather than scrolling to the small text under it.
   listening won't start. The usage queue is saved to the phone at once for key events, so the log
   keeps what led up to a crash.
 - **Pausing and push to talk.** When the mic stops sending (pause, push to talk let go, the panel
-  speaking), each session first gets a second of silence, so its own voice detection ends the turn
-  as in normal listening, then the end of the audio stream; when it starts again, half a second of
-  silence goes first. A session that has had no audio gets no end of stream: push to talk used to
-  pause right after connecting, and sessions that got an end before any audio answered nothing
-  (Pixel 6, 2026-12-11).
+  speaking), the sessions get silence in its place, as in normal listening between sentences, for up
+  to a minute (`QUIET_FEED_MS`); only then the end of the audio stream, and the next press swaps both
+  sessions for fresh ones. Ending the stream at every release left sessions answering only part of
+  the next press, or nothing (push to talk logs, 2026-12-11). When audio starts again, half a second
+  of silence goes first. A session that has had no audio gets nothing, not even silence.
 - **A lane that goes quiet is restarted.** Live Translate sometimes stops sending anything while
   its session stays open (no error, no close; Google Translate's live mode does the same, often
   within a minute). Both lanes always send back what they heard, so once the mic has heard 6 s of

@@ -53,7 +53,7 @@ const open = () => made.filter((s) => !s.closed);
 const says = (s: FakeSession, text: string) => s.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
 
 async function startTranslator() {
-  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS } = await import('../src/translator');
+  const { Translator, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS, QUIET_FEED_MS } = await import('../src/translator');
   const pauses: string[] = [];
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
@@ -69,7 +69,7 @@ async function startTranslator() {
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, pauses, speech, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS };
+  return { t, events, status, traces, pauses, speech, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS, QUIET_FEED_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -336,18 +336,37 @@ describe('Translator session refresh', () => {
     expect(events.at(-1)).toEqual({ type: 'output', lane: 'hi', text: 'नमस्ते' });
   });
 
-  it('push to talk: no end of stream before any audio; silence around each press, then the end', async () => {
+  it('push to talk: silence while released, never an end of stream before any audio', async () => {
     const { t } = await startTranslator();
     t.setPaused(true); // push to talk starts paused, right after connecting
     const [hi, en] = open();
-    expect([hi.ends, hi.silence, en.ends]).toEqual([0, 0, 0]);
+    sendMic(); sendMic();
+    expect([hi.ends, hi.silence, hi.audio, en.ends]).toEqual([0, 0, 0, 0]); // nothing heard yet: nothing sent
     t.setPaused(false);
     sendMic(); sendMic();
     expect([hi.silence, hi.audio]).toEqual([5, 2]); // a short lead of silence, then the mic
     t.setPaused(true);
-    expect([hi.silence, hi.ends, en.ends]).toEqual([15, 1, 1]); // a second of silence, then the end
-    t.setPaused(true); t.hold(true); // nothing sent since: nothing more to end
-    expect(hi.ends).toBe(1);
+    for (let i = 0; i < 30; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    expect([hi.silence, hi.audio, hi.ends, en.ends]).toEqual([35, 2, 0, 0]); // released: silence, no end
+    t.setPaused(false);
+    sendMic();
+    expect([hi.silence, hi.audio]).toEqual([35, 3]); // pressed again: straight back to the mic
+    expect(made).toHaveLength(2);
+  });
+
+  it('push to talk: a long release ends the stream, and the next press gets fresh sessions', async () => {
+    const { t, QUIET_FEED_MS } = await startTranslator();
+    sendMic();
+    t.setPaused(true);
+    for (let i = 0; i < QUIET_FEED_MS / 100 + 5; i++) { sendMic(); await vi.advanceTimersByTimeAsync(100); }
+    const [hi, en] = made;
+    expect([hi.ends, en.ends]).toEqual([1, 1]);
+    const silence = hi.silence;
+    sendMic();
+    expect(hi.silence).toBe(silence); // nothing more after the end
+    t.setPaused(false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(made.length).toBeGreaterThan(2); // replacements opened
   });
 
   it('does not count silence or a paused panel as being ignored', async () => {
