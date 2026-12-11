@@ -9,8 +9,9 @@ import { FLUSH_MS, LaneTracker, recentForPaste, UsageLog } from './usage';
 import { DECKS, clampSplit, deckScale, deckSource, isSlideKey, type DeckFile } from './present';
 import { summarize } from '../server/usageSummary';
 import { RemoteClient, RemoteHost, type ClientView, type Command, type HostState } from './remote';
-import { isCode, isHear, newCode, LISTENER_BEAT_MS } from '../server/remoteCode';
+import { isCode, isHear, newCode, LISTENER_BEAT_MS, MAX_CLIP_SECONDS } from '../server/remoteCode';
 import { ListenerFeed, ListenerLink, lineLang, type Hear } from './listener';
+import { ClipRecorder, toBase64 } from './recorder';
 import qrcode from 'qrcode-generator';
 import { refused } from './http';
 
@@ -19,7 +20,7 @@ interface Settings {
   layout: 'side' | 'bottom' | 'card';
   size: 's' | 'm' | 'l';
   theme: 'light' | 'dark';
-  mic: 'auto' | 'ptt';
+  mic: 'auto' | 'ptt' | 'rec'; // rec: no live listening, tap a language to record a line (src/recorder.ts)
   rom: boolean;
   speak: boolean; // read Hindi translations aloud (ElevenLabs)
   // ElevenLabs presets in server/speak.ts, or 'gemini': Live Translate's own Hindi audio (src/nativeVoice.ts)
@@ -41,7 +42,7 @@ interface Settings {
   holdForPhone: boolean; // keep the mic shut while a listening phone speaks (src/listener.ts)
   hear: Hear | 'off'; // on a joined phone: which side of the translation it says aloud
 }
-const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', geminiTiming: 'line', model: 'fast', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false, speakLines: 'hi', holdForPhone: true, hear: 'off' };
+const DEFAULTS: Settings = { layout: 'side', size: 'm', theme: 'light', mic: 'auto', rom: true, orig: true, device: '', speak: false, voiceStyle: 'soft', geminiTiming: 'line', model: 'fast', volume: 0.8, log: true, type: true, present: false, deck: DECKS[0].id, presentLayout: 'beside', splitSide: 0, splitBelow: 0, remote: false, speakLines: 'hi', holdForPhone: true, hear: 'hi' };
 const KEY = 'hlt-settings';
 const PASS = 'hlt-pass';
 
@@ -99,6 +100,7 @@ function applySettings() {
   app.classList.toggle('gemini-voice', settings.voiceStyle === 'gemini');
   $<HTMLInputElement>('remoteOn').checked = settings.remote;
   $<HTMLInputElement>('holdForPhone').checked = settings.holdForPhone;
+  $('go').textContent = settings.mic === 'rec' ? 'Start' : 'Start listening';
   app.classList.toggle('remote-host', settings.remote);
   document.body.style.background = settings.theme === 'dark' ? '#11131c' : '#fff';
   save();
@@ -119,7 +121,7 @@ const tracker = new LaneTracker((rec) => log('lane', { ...rec }));
 let loggedUpTo = 0; // id of the last finished caption already logged
 function logLines() {
   for (const e of state.entries) {
-    if (e.id > loggedUpTo) log('line', { id: e.id, who: e.who, src: e.src, tr: e.tr, ...(e.typed ? { typed: true } : {}) });
+    if (e.id > loggedUpTo) log('line', { id: e.id, who: e.who, src: e.src, tr: e.tr, ...(e.typed ? { typed: true } : {}), ...(e.clip ? { clip: true } : {}) });
   }
   loggedUpTo = state.entries[state.entries.length - 1]?.id ?? loggedUpTo;
 }
@@ -224,8 +226,16 @@ async function fetchAudio(text: string) {
   return r;
 }
 // The mic is shut while this device speaks, and while a listening phone in the room does.
-let selfSpeaking = false, phoneSpeaking = false;
-function holdMic() { translator.hold(selfSpeaking || phoneSpeaking); }
+let selfSpeaking = false, phoneSpeaking = false, phoneRecording = false, selfRecording = false;
+function holdMic() { translator.hold(selfSpeaking || phoneSpeaking || phoneRecording || selfRecording); }
+// A joined phone is recording a clip: its words would reach this mic too and become a second line.
+let recTimer: ReturnType<typeof setTimeout> | undefined;
+function phoneRecords(on: boolean) {
+  clearTimeout(recTimer);
+  phoneRecording = on && settings.holdForPhone;
+  if (phoneRecording) recTimer = setTimeout(() => { phoneRecording = false; holdMic(); }, (MAX_CLIP_SECONDS + 10) * 1000);
+  holdMic();
+}
 const speaker = new Speaker({
   fetchAudio,
   onSpeaking(on) {
@@ -299,10 +309,11 @@ function speakNew() {
   for (const e of state.entries) {
     if (e.id <= spokenUpTo) continue;
     if (link.lane === lineLang(e.who)) link.handOver(); // the listening phone says this one
-    else if (!e.typed && saysHere(e.who)) {
-      // Gemini voice: a Hindi line's audio has arrived already (after each line) or was spoken already (while I talk)
-      if (e.who === 't' && settings.voiceStyle === 'gemini') nativeVoice.say();
-      else speaker.say(e.tr);
+    else if (e.clip || (!e.typed && saysHere(e.who))) {
+      // Gemini voice: a heard Hindi line's audio has arrived already (after each line) or was spoken
+      // already (while I talk). Typed and recorded lines have no live audio, so ElevenLabs says them.
+      if (e.who === 't' && !e.clip && settings.voiceStyle === 'gemini') nativeVoice.say();
+      else speaker.say(e.tr); // a recorded line is always said, like a typed one
     }
   }
   spokenUpTo = last.id;
@@ -362,7 +373,8 @@ let note = ''; // a short message that briefly replaces the status
 function showStatus() {
   const s = (app.dataset.status as Status) || 'idle';
   const who = app.dataset.live === 't' ? 'English' : app.dataset.live === 's' ? 'Hindi' : '';
-  $('status').textContent = note || (s === 'listening' && who ? `Hearing ${who}` : LABEL[s]);
+  const rec = settings.mic === 'rec' && !translator.isRunning && $('start').hidden && !demo;
+  $('status').textContent = note || (rec ? 'Tap to record' : s === 'listening' && who ? `Hearing ${who}` : LABEL[s]);
 }
 function setStatus(s: Status, detail?: string) {
   if (!demo) log('status', detail ? { status: s, detail } : { status: s });
@@ -434,7 +446,8 @@ async function go() {
     layout: settings.layout, present: settings.present ? settings.deck : false, mic: settings.mic, speak: settings.speak, voice: settings.voiceStyle,
     build: myScript ?? 'dev', ua: navigator.userAgent,
   });
-  await listen();
+  if (settings.mic === 'rec') { showStatus(); publishRemote(); } // tap to record: no live sessions
+  else await listen();
   listDevices();
   render();
 }
@@ -745,7 +758,9 @@ let ahead: { who: string; tr: string } | null = null; // the paused line a liste
 function hostState(): HostState {
   const last = state.entries[state.entries.length - 1];
   return {
-    status: app.dataset.status || 'idle', speak: settings.speak, present: settings.present,
+    // Tap to record has no live session, but once started it is as ready as "listening".
+    status: settings.mic === 'rec' && $('start').hidden && !translator.isRunning ? 'listening' : app.dataset.status || 'idle',
+    speak: settings.speak, present: settings.present,
     line: last ? { who: last.who, src: last.src, tr: last.tr } : null,
     sid: `${pageSid}${clears}`,
     lines: state.entries.slice(-4).map((e) => ({ id: e.id, who: e.who, src: e.src, tr: e.tr, ...(e.typed ? { typed: true } : {}) })),
@@ -796,6 +811,8 @@ const link = new ListenerLink({
   onHold(on) { phoneSpeaking = on; holdMic(); },
   onChange(lane) {
     if (!demo) log('listener', { lane });
+    app.classList.toggle('phone-hi', lane === 'hi');
+    app.classList.toggle('phone-en', lane === 'en');
     alertInline(lane ? `Phone joined: it says the ${LANG_NAME[lane]}` : 'Listening phone left');
     showRemoteInfo();
   },
@@ -806,6 +823,14 @@ let typedChain = Promise.resolve();
 function runRemoteCmd(c: Command) {
   if (c.do === 'speaking') { link.speaking(c.on); return; }
   if (c.do === 'listener') { link.heard(c.lane); return; }
+  if (c.do === 'recording') { phoneRecords(c.on); return; }
+  if (c.do === 'clip') {
+    phoneRecords(false);
+    if (!demo) log('clip', { who: c.who });
+    emit({ type: 'clip', who: c.who, src: c.src, tr: c.tr });
+    autoTop = feed.scrollTop; // follow it, like a typed line
+    return;
+  }
   if (!demo) log('remote', { do: c.do });
   switch (c.do) {
     case 'next': case 'prev':
@@ -856,6 +881,78 @@ const phoneSpeaker = new Speaker({
   },
 });
 const hearing = () => (settings.hear === 'off' ? null : settings.hear);
+
+// ---- tap to record, tap again to send (server/clip.ts) ----
+// The panel (Mic: Tap to record) shows a हिंदी and an English button; with a listening phone joined,
+// each device keeps only the button of the language it says aloud, since that's who is next to it.
+// A joined phone records the same way and hands the translated line to the panel.
+const recorder = new ClipRecorder();
+let recLang: Hear | null = null; // the button recording now
+let recSending = false;
+let recTick: ReturnType<typeof setInterval> | undefined;
+let recOnPhone = false; // this recording was started on the joined-phone screen
+function showRec() {
+  const secs = Math.floor(recorder.seconds), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  document.querySelectorAll<HTMLButtonElement>('.recbtn').forEach((b) => {
+    const lang = b.dataset.lang as Hear, mine = lang === recLang;
+    b.dataset.state = mine ? (recSending ? 'send' : 'rec') : 'idle';
+    b.disabled = (!!recLang && !mine) || (mine && recSending);
+    b.querySelector('span')!.textContent = mine && recSending ? 'Translating…' : mine ? `${time}  Tap to send` : lang === 'hi' ? 'हिंदी' : 'English';
+  });
+}
+function recordHold(on: boolean) {
+  if (recOnPhone) void client.send({ do: 'recording', on }, true);
+  else { selfRecording = on; holdMic(); }
+}
+async function tapRecord(lang: Hear, onPhone: boolean) {
+  if (recSending) return;
+  if (!recLang) {
+    (onPhone ? phoneSpeaker : speaker).stop(); // its own voice would end up in the recording
+    try { await recorder.start(); } catch (e) { (onPhone ? remoteNote : alertInline)(`No mic: ${(e as Error).message}`); return; }
+    recLang = lang;
+    recOnPhone = onPhone;
+    recordHold(true);
+    recTick = setInterval(() => { if (recorder.seconds >= MAX_CLIP_SECONDS) void tapRecord(lang, onPhone); else showRec(); }, 250);
+    showRec();
+    return;
+  }
+  if (lang !== recLang) return;
+  clearInterval(recTick);
+  const wav = recorder.stop();
+  const note = recOnPhone ? remoteNote : alertInline;
+  if (!wav) { recLang = null; recordHold(false); showRec(); note('Too short: tap, speak, then tap again'); return; }
+  recSending = true;
+  showRec();
+  const t0 = Date.now();
+  try {
+    const r = await fetch('/api/clip', {
+      method: 'POST',
+      headers: { 'x-passcode': getPass(), 'content-type': 'application/json' },
+      body: JSON.stringify({ audio: toBase64(wav), mime: 'audio/wav', lang }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.tr) throw new Error(body.error || `Translation failed (${r.status})`);
+    if (recOnPhone) {
+      // The panel adds it to the captions; whichever device says that side speaks it.
+      if (await client.send({ do: 'clip', who: body.who, src: body.src, tr: body.tr })) remoteNote(`Sent: ${body.tr}`);
+      else recordHold(false);
+    } else {
+      selfRecording = false;
+      holdMic();
+      if (!demo) log('clip', { who: body.who, ms: Date.now() - t0, here: true });
+      emit({ type: 'clip', who: body.who, src: body.src, tr: body.tr });
+      autoTop = feed.scrollTop; // follow it, like a typed line
+    }
+  } catch (e) {
+    recordHold(false);
+    note((e as Error).message);
+  } finally {
+    recLang = null;
+    recSending = false;
+    showRec();
+  }
+}
+
 function beat() { if (client.code) void client.send({ do: 'listener', lane: hearing() }, true); }
 setInterval(() => { if (client.code && hearing()) beat(); }, LISTENER_BEAT_MS);
 function setHear(h: Settings['hear']) {
@@ -905,6 +1002,7 @@ function joinRemote(code: string) {
   renderRemote();
 }
 function leaveRemote() {
+  if (recLang && recOnPhone && !recSending) { clearInterval(recTick); recorder.stop(); recordHold(false); recLang = null; showRec(); }
   if (hearing()) void client.send({ do: 'listener', lane: null }, true);
   phoneSpeaker.stop();
   client.leave();
@@ -924,6 +1022,8 @@ function renderRemote() {
   $('remote').dataset.status = status;
   const hear = hearing();
   $('remote').classList.toggle('hearing', !!hear);
+  $('remote').dataset.hear = settings.hear;
+  $('rhearChip').textContent = hear === 'hi' ? 'हिंदी' : hear === 'en' ? 'English' : 'Remote';
   $('rsound').hidden = !hear || soundReady();
   $('rstatus').textContent = rnote || (!on ? `Looking for the laptop (code ${client.code})…`
     : st.status === 'idle' || st.status === 'error' ? 'Laptop connected: press Start there'
@@ -941,17 +1041,22 @@ function renderRemote() {
     $(id).title = on && !st.present ? 'Turn on the presentation on the laptop' : '';
   }
   const box = $('rline');
-  // A listening phone shows the last few lines of its side; a remote the newest caption.
-  const lines = !on ? [] : hear ? (st.lines ?? []).filter((l) => l.tr && lineLang(l.who) === hear).slice(-3)
+  // A listening phone shows the last few lines in its own language: the translations it says, and
+  // what was said in its language (its own recordings) as given; a remote shows the newest caption.
+  const lines = !on ? [] : hear ? (st.lines ?? []).filter((l) => l.tr).slice(-4)
     : st.line?.tr ? [st.line] : [];
   if (!lines.length) {
     const hint = document.createElement('p');
     hint.className = 'rhint';
-    hint.textContent = !on ? 'Open Settings → Phone remote on the laptop, turn it on, and check the code.'
+    hint.textContent = !on ? 'Open Settings → Second phone on the main device, turn it on, and check the code.'
       : hear ? `The ${hear === 'hi' ? 'हिंदी' : 'English'} translations show here and are said aloud.` : 'The newest caption shows here.';
     box.replaceChildren(hint);
   } else {
-    box.replaceChildren(...lines.flatMap((l) => [p('tr', l.tr, l.who === 't' ? 'hi' : 'en'), p('src', l.src, l.who === 't' ? 'en' : 'hi')]));
+    box.replaceChildren(...lines.flatMap((l) => {
+      const tr = lineLang(l.who); // the translation's language; the words said are the other one
+      const mine = !hear || tr === hear; // in this phone's language: the translation, else what was said
+      return [p(`tr ${mine ? '' : 'own'}`, mine ? l.tr : l.src, mine ? tr : hear), p('src', mine ? l.src : l.tr, mine ? (tr === 'hi' ? 'en' : 'hi') : tr)];
+    }));
   }
 }
 async function remoteSend(btn: HTMLElement | null, cmd: Command) {
@@ -983,7 +1088,11 @@ document.querySelectorAll<HTMLElement>('.seg').forEach((seg) =>
     }
     // New sessions on the chosen model, at the next pause.
     if (seg.dataset.key === 'model' && translator.isRunning) translator.freshStart(true);
-    if (seg.dataset.key === 'mic' && translator.isRunning) translator.setPaused(settings.mic === 'ptt');
+    if (seg.dataset.key === 'mic') {
+      if (settings.mic === 'rec') { if (translator.isRunning) translator.stop(); showStatus(); }
+      else if (translator.isRunning) translator.setPaused(settings.mic === 'ptt');
+      else if ($('start').hidden && !demo && getPass()) void listen(); // back from tap to record
+    }
   }));
 $<HTMLInputElement>('speak').addEventListener('change', (e) => setSpeak((e.target as HTMLInputElement).checked));
 $('voice').addEventListener('click', () => setSpeak(!settings.speak));
@@ -1043,11 +1152,14 @@ ptt.addEventListener('pointerleave', () => talk(false));
 bindKeys(document);
 $<HTMLInputElement>('remoteOn').addEventListener('change', (e) => { settings.remote = (e.target as HTMLInputElement).checked; applySettings(); startHost(); });
 $('rnew').addEventListener('click', () => { store(RCODE, (hostCode = newCode())); host.stop(); app.classList.remove('remote-on'); startHost(); });
-$('useRemote').addEventListener('click', () => { if (hearing()) setHear('off'); openRemote(); });
-$('useListen').addEventListener('click', () => { if (!hearing()) setHear('hi'); openRemote(); });
-$('rhear').addEventListener('click', () => setHear(settings.hear)); // the .seg handler has set it
+$('useRemote').addEventListener('click', openRemote);
+const HEARS: Settings['hear'][] = ['hi', 'en', 'off'];
+$('rhearChip').addEventListener('click', () => setHear(HEARS[(HEARS.indexOf(settings.hear) + 1) % 3]));
 $('rsound').addEventListener('click', () => { phoneSpeaker.say(settings.hear === 'en' ? 'Sound is on.' : 'आवाज़ चालू है।'); renderRemote(); });
 $('rshare').addEventListener('click', () => { void shareJoinLink(); });
+document.querySelectorAll<HTMLButtonElement>('.recbtn').forEach((b) => b.addEventListener('click', () => {
+  void tapRecord(b.dataset.lang as Hear, !!b.closest('#remote'));
+}));
 $<HTMLInputElement>('holdForPhone').addEventListener('change', (e) => {
   settings.holdForPhone = (e.target as HTMLInputElement).checked;
   if (!settings.holdForPhone) link.release();

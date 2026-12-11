@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import { handleTokenRequest } from './server/token.ts';
 import { handleSpeakRequest } from './server/speak.ts';
 import { handleTranslateRequest } from './server/translate.ts';
+import { handleClipRequest } from './server/clip.ts';
 import { handleLogRequest, handleUsageRequest } from './server/usage.ts';
 import { handleRemoteGet, handleRemotePost, memoryRemoteDb, neonRemoteDb } from './server/remote.ts';
 
@@ -69,6 +70,17 @@ export default defineConfig(({ mode }) => {
             let body: { text?: unknown } = {};
             try { body = JSON.parse(raw); } catch { /* empty */ }
             const r = await handleTranslateRequest(typeof pass === 'string' ? pass : null, body.text, env);
+            res.statusCode = r.status;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r.body));
+          });
+          server.middlewares.use('/api/clip', async (req, res) => {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            const pass = req.headers['x-passcode'];
+            let body: unknown = {};
+            try { body = JSON.parse(raw); } catch { /* empty */ }
+            const r = await handleClipRequest(typeof pass === 'string' ? pass : null, body, env);
             res.statusCode = r.status;
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(r.body));

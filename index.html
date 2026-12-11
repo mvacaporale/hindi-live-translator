@@ -56,6 +56,12 @@
       </button>
     </form>
 
+    <!-- Mic: Tap to record. Tap a language, speak, tap again to send (src/recorder.ts, server/clip.ts). -->
+    <div class="recbar" id="recbar">
+      <button type="button" class="recbtn" data-lang="hi" data-state="idle"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>हिंदी</span></button>
+      <button type="button" class="recbtn" data-lang="en" data-state="idle"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>English</span></button>
+    </div>
+
     <section class="start" id="start">
       <h1>Live translate</h1>
       <p>English and हिंदी captions for your class. Place this window beside your slides, or pop it out so it stays on top.</p>
@@ -63,15 +69,17 @@
       <button type="button" class="go" id="go">Start listening</button>
       <p class="err" id="err" hidden></p>
       <a href="?demo">Watch a demo instead</a>
-      <button type="button" class="linkbtn" id="useListen">Hear the translation on this phone</button>
-      <button type="button" class="linkbtn" id="useRemote">Use this phone as a remote</button>
+      <button type="button" class="linkbtn" id="useRemote">Join from another phone</button>
     </section>
 
     <!-- Phone remote: this device controls the laptop that is listening and casting (src/remote.ts). -->
     <section class="remote" id="remote" data-status="idle" hidden>
       <form class="rjoin" id="rjoin" autocomplete="off">
-        <h1>Join the laptop</h1>
-        <p>On the laptop, open Settings → Phone remote and turn it on. Then enter the code it shows, or scan its QR code.</p>
+        <h1>Join from this phone</h1>
+        <p>On the main device, open Settings → Second phone and turn it on. Scan its QR code, or enter the code it shows.</p>
+        <div class="row"><span>This phone</span><div class="seg" data-key="hear">
+          <button type="button" data-v="hi">हिंदी</button><button type="button" data-v="en">English</button><button type="button" data-v="off">Remote only</button></div></div>
+        <small class="usageinfo">हिंदी or English: it says that side aloud and records in that language. Remote only: slide and voice buttons.</small>
         <label id="rpassWrap">Passcode<input id="rpass" type="password" autocomplete="current-password"></label>
         <label>Code<input id="rjoinCode" type="text" inputmode="numeric" maxlength="4" placeholder="1234" enterkeyhint="go"></label>
         <button type="submit" class="go">Connect</button>
@@ -81,12 +89,15 @@
       <div class="rpad" id="rpad" hidden>
         <div class="rhead">
           <div class="pill"><i class="dot"></i><span class="status" id="rstatus">Connecting…</span></div>
+          <button type="button" class="rsmall" id="rhearChip" title="Switch: हिंदी, English or remote only">हिंदी</button>
           <button type="button" class="rsmall" id="rleave">Leave</button>
         </div>
-        <div class="row rhearrow"><span>Say aloud here</span><div class="seg" data-key="hear" id="rhear">
-          <button type="button" data-v="off">Nothing</button><button type="button" data-v="hi">हिंदी</button><button type="button" data-v="en">English</button></div></div>
         <button type="button" class="go" id="rsound" hidden>Tap to turn on the sound</button>
         <div class="rline" id="rline"></div>
+        <div class="recbar">
+          <button type="button" class="recbtn" data-lang="hi" data-state="idle"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>हिंदी</span></button>
+          <button type="button" class="recbtn" data-lang="en" data-state="idle"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>English</span></button>
+        </div>
         <div class="rslides">
           <button type="button" id="rprev" aria-label="Previous slide"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
           <button type="button" id="rnext" aria-label="Next slide">Next<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
@@ -139,7 +150,8 @@
       <h3>Listening</h3>
       <div class="group">
         <div class="row"><span>Mic</span><div class="seg" data-key="mic">
-          <button type="button" data-v="auto">Always listening</button><button type="button" data-v="ptt">Push to talk</button></div></div>
+          <button type="button" data-v="auto">Always listening</button><button type="button" data-v="ptt">Push to talk</button><button type="button" data-v="rec">Tap to record</button></div></div>
+        <small class="usageinfo recinfo">Tap हिंदी or English, speak, tap again: the line is translated and said aloud.</small>
         <div class="row"><span>Translator</span><div class="seg" data-key="model">
           <button type="button" data-v="fast">Gemini 4 (faster)</button><button type="button" data-v="previous">Gemini 3.5</button></div></div>
         <label class="row">Microphone<select id="device"><option value="">Default mic</option></select></label>
@@ -151,23 +163,23 @@
         <div class="voiceopts">
           <div class="row"><span>Say</span><div class="seg" data-key="speakLines">
             <button type="button" data-v="hi">हिंदी</button><button type="button" data-v="en">English</button><button type="button" data-v="both">Both</button></div></div>
-          <small class="usageinfo">When a phone joins to say one side (Phone remote below), this device says the other side.</small>
+          <small class="usageinfo">With a second phone joined, it says one side and this device the other.</small>
           <div class="row"><span>Voice</span><div class="seg" data-key="voiceStyle">
             <button type="button" data-v="soft">Soft</button><button type="button" data-v="warm">Warm</button><button type="button" data-v="clear">Clear</button><button type="button" data-v="custom">Custom</button><button type="button" data-v="satyam">Satyam</button><button type="button" data-v="gemini">Gemini</button></div></div>
           <div class="row geminiopts"><span>Gemini voice</span><div class="seg" data-key="geminiTiming">
             <button type="button" data-v="line">After each line</button><button type="button" data-v="live">While I talk</button></div></div>
-          <small class="usageinfo geminiopts">Gemini speaks the live translation itself, so nothing waits on a second service. “While I talk” starts mid-sentence, like an interpreter (experimental: try it with headphones or a quiet speaker first). Typed lines use Soft.</small>
+          <small class="usageinfo geminiopts">Gemini's own voice, no extra wait. “While I talk” is experimental. Typed and recorded lines use Soft.</small>
           <div class="row"><span>Volume</span><div class="volrow"><input type="range" id="volume" min="0.2" max="1" step="0.05" aria-label="Voice volume"><button type="button" id="testVoice">Test voice</button></div></div>
         </div>
       </div>
 
-      <h3>Phone remote</h3>
+      <h3>Second phone</h3>
       <div class="group">
-        <label class="chk"><span>Let another phone join<small>A phone can be a remote (slides, pause, voice, typed lines) or say one side of the translation aloud, while this device keeps listening. On the phone, open the app and tap “Use this phone as a remote” or “Hear the translation on this phone”, then enter the code. Or scan the QR code: it opens straight into saying the Hindi.</small></span><input type="checkbox" id="remoteOn"></label>
+        <label class="chk"><span>Let another phone join<small>It takes one side (हिंदी or English: says it aloud and records in it) or works as a remote. Scan the QR code with it, or tap “Join from another phone” there.</small></span><input type="checkbox" id="remoteOn"></label>
         <div class="remoteopts">
           <div class="row"><span>Code</span><b class="rcode" id="rcode">----</b><button type="button" id="rnew">New code</button></div>
           <div class="row rqrrow"><div class="rqr" id="rqr" aria-label="QR code to hear the Hindi on another phone"></div>
-            <div class="rqrtext"><small>Scan to hear the हिंदी on that phone. The link includes the passcode.</small><button type="button" id="rshare">Share link</button></div></div>
+            <div class="rqrtext"><small>Opens on the हिंदी side. The link includes the passcode.</small><button type="button" id="rshare">Share link</button></div></div>
           <label class="chk"><span>Pause my mic while the phone speaks<small>So this device doesn't translate the phone's voice. Turn off if that phone uses headphones.</small></span><input type="checkbox" id="holdForPhone"></label>
           <small class="usageinfo" id="rinfo"></small>
         </div>

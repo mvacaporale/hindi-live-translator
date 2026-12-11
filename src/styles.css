@@ -184,11 +184,29 @@ input[type=password],select{font-size:16px;padding:9px 10px;border-radius:9px;bo
 .rqrtext{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--mute)}
 #rshare{padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
 /* Listening phone: says one side aloud and shows its lines; the remote's controls step aside. */
-.rhearrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:14px}
 .remote.hearing .rslides,.remote.hearing .rrow,.remote.hearing .compose{display:none}
 .remote.hearing .rline{justify-content:flex-end;gap:6px}
 .remote.hearing .rline .tr{font-size:26px}
 .remote.hearing .rline .tr:not(:nth-last-child(2)){opacity:.55;font-size:20px}
+.remote.hearing .rline .tr.own{font-weight:500}
+/* Tap to record: one button per language, in that language's caption colour (src/recorder.ts). */
+.recbar{display:none;gap:10px;padding:10px 12px;flex:none;border-top:1px solid var(--line);background:var(--bg)}
+.app[data-mic=rec] .recbar{display:flex}
+.app[data-mic=rec] #pause,.app[data-mic=rec] .ptt{display:none!important}
+.app.phone-hi .recbtn[data-lang=hi],.app.phone-en .recbtn[data-lang=en]{display:none}
+.recbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;border-radius:14px;border:0;color:#fff;font-size:19px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.recbtn[data-lang=hi]{background:var(--s)}
+.recbtn[data-lang=en]{background:var(--t)}
+.recbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.recbtn[data-state=rec]{background:#d1343a;animation:recpulse 1.2s ease-in-out infinite}
+.recbtn[data-state=send]{opacity:.7}
+.recbtn:disabled:not([data-state=send]){opacity:.35}
+@keyframes recpulse{50%{box-shadow:0 0 0 7px rgba(209,52,58,.28)}}
+.remote .recbar{display:flex;padding:0;border:0;background:none}
+.remote:not(.hearing) .recbar{display:none}
+.remote[data-hear=hi] .recbtn[data-lang=en],.remote[data-hear=en] .recbtn[data-lang=hi]{display:none}
+.recinfo{display:none}
+.app[data-mic=rec] .recinfo{display:block}
 .remote.speaking .dot{box-shadow:0 0 0 4px rgba(47,191,113,.35)}
 .rcode{font-size:30px;letter-spacing:.18em;color:var(--ink);font-variant-numeric:tabular-nums}
 #rnew{margin-left:auto;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-weight:500}
