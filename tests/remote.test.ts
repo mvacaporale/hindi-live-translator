@@ -8,6 +8,19 @@ const q = (o: Record<string, string>) => new URLSearchParams(o);
 const state = { status: 'listening', speak: false, present: true, line: null };
 
 describe('remote endpoint', () => {
+  it('passes the listening phone its lines and the paused line, trimmed to the last few', async () => {
+    const db = memoryRemoteDb();
+    const lines = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, who: 't', src: 'x', tr: 'य'.repeat(700), junk: 1 }));
+    await handleRemotePost('chai', { code: '2468', state: { ...state, sid: 'abc', lines: [...lines, { id: 'bad' }], ahead: { who: 's', tr: 'Hello' } } }, env, () => db);
+    const r = await handleRemoteGet('chai', q({ code: '2468', role: 'remote', v: '0' }), env, () => db, fast);
+    const st = r.body.state as { sid: string; lines: { id: number; tr: string }[]; ahead: unknown };
+    expect(st.sid).toBe('abc');
+    expect(st.lines.map((l) => l.id)).toEqual([5, 6, 7, 8, 9]);
+    expect(st.lines[0].tr).toHaveLength(600);
+    expect(st.lines[0]).not.toHaveProperty('junk');
+    expect(st.ahead).toEqual({ who: 's', tr: 'Hello' });
+  });
+
   it('needs the passcode, a 4-digit code and a database', async () => {
     const db = memoryRemoteDb();
     expect((await handleRemoteGet('nope', q({ code: '1234' }), env, () => db, fast)).status).toBe(401);
@@ -73,6 +86,10 @@ describe('remote endpoint', () => {
     expect(cleanCmd({ do: 'type', text: '   ' })).toBeNull();
     expect(cleanCmd({ do: 'type', text: 'x'.repeat(900) })).toEqual({ do: 'type', text: 'x'.repeat(500) });
     expect(cleanCmd({ do: 'rm -rf' })).toBeNull();
+    expect(cleanCmd({ do: 'listener', lane: 'hi' })).toEqual({ do: 'listener', lane: 'hi' });
+    expect(cleanCmd({ do: 'listener', lane: null })).toEqual({ do: 'listener', lane: null });
+    expect(cleanCmd({ do: 'listener', lane: 'fr' })).toBeNull();
+    expect(cleanCmd({ do: 'speaking', on: true })).toEqual({ do: 'speaking', on: true });
     expect(isCode(newCode())).toBe(true);
   });
 });
