@@ -51,7 +51,9 @@ async function startTranslator() {
   const events: TranscriptEvent[] = [];
   const status: string[] = [];
   const traces: string[] = [];
+  const speech: string[] = [];
   const t = new Translator({
+    onSpeech: (lane, data, mime) => speech.push(`${lane}:${data}:${mime}`),
     onTrace: (k) => traces.push(k),
     getToken: async () => ({ token: 't', model: 'm' }),
     onEvent: (e) => events.push(e),
@@ -60,7 +62,7 @@ async function startTranslator() {
     onLevel: () => {},
   });
   await t.start();
-  return { t, events, status, traces, pauses, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS };
+  return { t, events, status, traces, pauses, speech, ROTATE_MS, SILENCE_MS, HOLD_MS, EARLY_MS, OPEN_TIMEOUT_MS, GIVE_UP_MS, DRAIN_MS };
 }
 
 describe('Translator session refresh', () => {
@@ -553,5 +555,26 @@ describe('Translator session refresh', () => {
     failConnect = false;
     await vi.advanceTimersByTimeAsync(6000);
     expect(status.at(-1)).toBe('listening');
+  });
+
+  it('hands on each lane\'s spoken translation (the Gemini voice)', async () => {
+    const { speech } = await startTranslator();
+    const hi = made.find((s) => s.lane === 'hi')!;
+    hi.callbacks.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAA=', mimeType: 'audio/pcm;rate=24000' } }] }, outputTranscription: { text: 'नमस्ते' } } });
+    expect(speech).toEqual(['hi:AAA=:audio/pcm;rate=24000']);
+  });
+
+  it('holdLane stops one lane listening and leaves the other alone', async () => {
+    const { t } = await startTranslator();
+    t.holdLane('en', true);
+    sendMic();
+    const by = (l: string) => made.find((s) => s.lane === l)!.audio;
+    expect([by('hi'), by('en')]).toEqual([1, 0]);
+    // A held lane isn't "ignoring" the speaker, so it is never swapped for going quiet.
+    for (let i = 0; i < 100; i++) sendMic();
+    expect(made).toHaveLength(2);
+    t.holdLane('en', false);
+    sendMic();
+    expect([by('hi'), by('en')]).toEqual([102, 1]);
   });
 });
