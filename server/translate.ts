@@ -3,7 +3,7 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { TokenEnv } from './token.js';
 
-interface TranslateEnv extends TokenEnv {
+export interface TranslateEnv extends TokenEnv {
   GEMINI_TEXT_MODEL?: string;
 }
 
@@ -25,21 +25,17 @@ const fastThinking = (m: string) => (/gemini-2\./.test(m) ? { thinkingBudget: 0 
 
 let working: string | undefined;
 
-export const geminiTranslate: TranslateText = async (apiKey, text, model) => {
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
-  const run = (m: string, fast: boolean) => ai.models.generateContent({
-    model: m,
-    contents: text,
-    config: { systemInstruction: INSTRUCTION, temperature: 0.2, ...(fast ? { thinkingConfig: fastThinking(m) } : {}) },
-  });
+// Runs a call on the first model that answers: the remembered one, `model`, then the fallbacks,
+// each with the least thinking first. Shared with the phone's recorded clips (server/clip.ts).
+export async function tryModels<T>(model: string, run: (m: string, thinking: object | undefined) => Promise<T>): Promise<T> {
   const models = [...new Set([working, model, ...FALLBACK_MODELS].filter((m): m is string => !!m))];
   const errors: string[] = [];
   for (const m of models) {
     for (const fast of [true, false]) {
       try {
-        const r = await run(m, fast);
+        const r = await run(m, fast ? fastThinking(m) : undefined);
         working = m;
-        return r.text ?? '';
+        return r;
       } catch (e) {
         const msg = (e as Error).message;
         errors.push(`${m}: ${msg.slice(0, 160)}`);
@@ -49,6 +45,16 @@ export const geminiTranslate: TranslateText = async (apiKey, text, model) => {
     }
   }
   throw new Error(errors.join(' | '));
+}
+
+export const geminiTranslate: TranslateText = async (apiKey, text, model) => {
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
+  const r = await tryModels(model, (m, thinking) => ai.models.generateContent({
+    model: m,
+    contents: text,
+    config: { systemInstruction: INSTRUCTION, temperature: 0.2, ...(thinking ? { thinkingConfig: thinking } : {}) },
+  }));
+  return r.text ?? '';
 };
 
 interface TranslateResult {

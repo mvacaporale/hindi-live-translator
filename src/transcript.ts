@@ -20,6 +20,7 @@ export interface Entry {
   tr: string; // the translation
   live: boolean; // still being spoken / translated
   typed?: boolean; // typed into the "type to say it" box, not heard by the mic
+  clip?: boolean; // recorded on a joined phone and translated there (server/clip.ts)
 }
 
 export type TranscriptEvent =
@@ -27,6 +28,7 @@ export type TranscriptEvent =
   | { type: 'output'; lane: Lane; text: string }
   | { type: 'turn'; lane: Lane }
   | { type: 'typed'; src: string; tr: string } // typed English and its Hindi, added as your line
+  | { type: 'clip'; who: Who; src: string; tr: string } // a phone's recorded clip, already translated
   | { type: 'clear' };
 
 interface LaneState {
@@ -190,6 +192,10 @@ export function reduce(state: TranscriptState, ev: TranscriptEvent): TranscriptS
   if (ev.type === 'typed') {
     // Goes after the finished lines; whatever the mic is hearing right now stays live below it.
     const entry: Entry = { id: state.nextId, who: 't', src: tidy(ev.src), tr: tidy(ev.tr), live: false, typed: true };
+    return { ...state, entries: [...state.entries, entry].slice(-MAX_ENTRIES), nextId: state.nextId + 1 };
+  }
+  if (ev.type === 'clip') {
+    const entry: Entry = { id: state.nextId, who: ev.who, src: tidy(ev.src), tr: tidy(ev.tr), live: false, clip: true };
     return { ...state, entries: [...state.entries, entry].slice(-MAX_ENTRIES), nextId: state.nextId + 1 };
   }
   const lanes = { hi: { ...state.lanes.hi }, en: { ...state.lanes.en } };
